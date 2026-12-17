@@ -3464,7 +3464,8 @@
   // ---------- Was ist neu? ----------
   // Nach jedem Update erscheint einmal ein Fenster mit den Neuigkeiten (neueste zuerst).
   const CHANGELOG = [
-    { v: '42.1', title: 'Open World: klarere Hilfe, wenn 3D nicht startet', items: [
+    { v: '42.1', title: 'Open World: Handy-Fehler behoben', items: [
+      '🕹️ Auf Handy und Tablet hing der Joystick oben in der Ecke fest, und man konnte nicht laufen. Das ist behoben – im Hoch- und im Querformat.',
       '📱 Startet die 3D-Welt auf einem Handy nicht, sagt Kingdoms jetzt genau, woran es liegt, und was hilft – zum Beispiel, wenn der Browser die 3D-Grafik nach einem Absturz abgeschaltet hat oder der Link in einer App wie WhatsApp statt in Chrome geöffnet wurde.',
     ] },
     { v: '42', title: 'Open World: Kampf, Monster und ein Drache', items: [

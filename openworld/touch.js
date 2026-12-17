@@ -54,6 +54,8 @@
       this.root.classList.toggle('ow-touchmode', on);
       this.el.hidden = !on;
       if (!on) this.releaseAll();
+      // Touch an: einen eventuell gefangenen Mauszeiger freigeben, sonst kommen alle Berührungen bei (0,0) an
+      if (on && document.pointerLockElement) { this.g.unlockIntent = true; try { document.exitPointerLock(); } catch (e) { /* egal */ } }
     }
 
     // ---------- Lage der Tasten ----------

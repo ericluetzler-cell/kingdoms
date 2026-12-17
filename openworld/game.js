@@ -144,7 +144,10 @@
       window.addEventListener('resize', this.onResize);
       this.onLock = () => {
         if (!this.running) return;
-        if (document.pointerLockElement === this.canvas) { this.ui.hideStart(); return; }
+        if (document.pointerLockElement === this.canvas) {
+          if (this.touch && this.touch.active) { this.unlockIntent = true; this.input.unlock(); return; }
+          this.ui.hideStart(); return;
+        }
         if (this.unlockIntent) { this.unlockIntent = false; return; }
         // Esc hat die Maus freigegeben → Pause
         if (!this.ui.anyOpen()) this.openPanel('menu');
@@ -179,7 +182,8 @@
       this.closePanels(true);
       this.paused = false;
       this.sound.ensure();
-      this.input.lock();
+      // Maus fangen nur am PC: auf Handy/Tablet würde Chrome sonst jede Berührung oben links melden (Joystick hängt)
+      if (!(this.touch && this.touch.active)) this.input.lock();
     }
     openPanel(which) {
       this.closePanels(true);
