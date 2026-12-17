@@ -24,7 +24,7 @@
     return { ...B, icon: b === 'fort' ? '#castle' : '#b-' + b, where: B.coast ? 'an der Küste' : B.on.length >= 5 ? 'überall' : B.on.map(t => K.TERRAIN[t].name).join(', ') + (B.ore ? ' oder ⛏️ Erz' : '') };
   }
   const newSeed = () => (Math.random() * 2 ** 32) >>> 0;
-  const APP_VERSION = '43.1';
+  const APP_VERSION = '44';
   const NET_V = 5;
   // nur zum Testen: mit ?debug in der Adresse ist der Spielzustand in der Konsole erreichbar
   const DEBUG = new URLSearchParams(location.search).has('debug');
@@ -1961,7 +1961,7 @@
       ${L ? `<div class="treasure">💰 Schatz: +${L.gold} Gold, +${L.sci} Wissen – besiege die Monster!</div>` : ''}
       ${c.owner >= 0 ? `<div class="tag">Truppen ${K.total(c.u)} / ${K.capOf(c)} (Platz in der Provinz)</div>` : ''}
       ${quickBuild(i)}
-      ${(!canHover || S.pin === i) && window.OpenWorld ? `<button class="ow-explore" data-owp="${i}" title="Diese Provinz in der Open World betreten">🌍 In 3D erkunden</button>` : ''}
+      ${(!canHover || S.pin === i) && window.OpenWorld ? `<button class="ow-explore" data-owp="${i}" title="Den Kontinent der Open World betreten">🌍 In 3D erkunden</button>` : ''}
       ${divs}${extra}`;
     box.hidden = false;
     box.classList.toggle('pinned', S.pin === i);
@@ -3467,6 +3467,14 @@
   // ---------- Was ist neu? ----------
   // Nach jedem Update erscheint einmal ein Fenster mit den Neuigkeiten (neueste zuerst).
   const CHANGELOG = [
+    { v: '44', title: 'Open World: Die große Welt', items: [
+      '🗺️ Ein ganzer Kontinent statt einer Zufallswelt: zwölf Regionen in einem festen Raster, zusammen gut zwölfmal so groß wie bisher – und für alle Spieler genau gleich. Die Welt wird nicht mehr ausgewürfelt.',
+      '🏔️ Jede Region hat ihr eigenes Gesicht: das Kronland mit der Hauptstadt Kronstadt, die Goldfelder, der Dunkelwald mit der Ruine von Eichenhall, die Eisenzinnen mit drei Minen und einer Kristallhöhle, der Drachenkamm mit der Drachenhöhle, Frostmark und der Weißtannwald im Schnee, der Nebelsumpf mit Weiden, Schlamm und Seerosen, die verbrannten Aschelande mit verlassenen Dörfern, die Sonnenküste mit Leuchtturm, die Glutwüste mit einer Pyramide samt Schatzkammer und die Grenzmark mit den Königreichen Valdoria und Rabenstein.',
+      '🚩 An den Grenzsteinen am Rand reist Ihr in die Nachbarregion. Auf der Weltkarte (M → Kontinent) seht Ihr alle Regionen und reist schnell in die, die Ihr schon kennt.',
+      '⚔️ Jede Region hat eine Gefahrenstufe von 1 bis 5. Je weiter Ihr Euch von den Goldfeldern entfernt, desto stärker die Gegner – und desto mehr Gold in den Truhen.',
+      '🌧️ Wetter: Sonne, Wolken, Regen, Gewitter mit Blitz und Donner, Nebel und Schnee, je nach Region verschieden häufig. Bei Regen bleiben viele Dorfbewohner lieber im Haus.',
+      '💾 Ein Spielstand für den ganzen Kontinent. Inventar und Ausrüstung aus Eurer letzten Open-World-Welt werden beim ersten Start übernommen.',
+    ] },
     { v: '43.1', title: 'Open World: Königreiche nachgebessert', items: [
       '💾 Alte Spielstände bleiben richtig: Geöffnete Truhen und gesammeltes Holz werden jetzt nach Ort gespeichert, und ältere Stände werden beim ersten Laden umgerechnet.',
       '👑 Herrscher sitzen auf ihrem Thron, die Dörfer vor den Burgen haben mehr Häuser, und Burgsoldaten lassen nur dann Beute fallen, wenn Ihr sie besiegt habt – nicht, wenn Banditen oder Drachen sie erwischen.',

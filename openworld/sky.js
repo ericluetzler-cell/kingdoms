@@ -1,4 +1,6 @@
-/* Kingdoms Open World – Himmel, Licht und Tageszeit.
+/* Kingdoms Open World – Himmel, Licht, Tageszeit und Wetter.
+   Wetter je Region (siehe regions.js): klar, bewölkt, Regen, Gewitter mit Blitz und Donner, Nebel, Schnee.
+   Es wechselt alle paar Minuten weich über; Wolken dämpfen Sonne und Farben, Nebel rückt näher, Wind biegt Pflanzen.
    Sonne und Mond wandern über den Himmel, Farben von Himmel, Nebel und Licht folgen der Tageszeit.
    Fackeln und Laternen leuchten nachts: Eine feste Anzahl Punktlichter wird immer den nächsten Lichtquellen
    zugeteilt (gleich viele Lichter = keine Shader-Neuberechnung, gute Leistung). Dazu Lichthöfe, Glühwürmchen und Rauch. */
@@ -12,6 +14,16 @@
     day: { top: '#4a8ad6', hor: '#c4e2f4', fog: '#bcd6e6', sun: '#fff0d4', sunI: 2.7, hemiS: '#d4e8ff', hemiG: '#74603e', hemiI: 1.05 },
   };
   const col = h => new THREE.Color(h);
+  // Wirkung jeder Wetterart: Wolken, Regen, Nebel, Schnee, Wind, Dunkelheit, Blitze
+  const WX_FX = {
+    clear: { cloud: 0, rain: 0, fog: 0, snow: 0, wind: 0, dark: 0, bolt: 0 },
+    cloudy: { cloud: 0.62, rain: 0, fog: 0.12, snow: 0, wind: 0.3, dark: 0.22, bolt: 0 },
+    rain: { cloud: 0.88, rain: 0.72, fog: 0.34, snow: 0, wind: 0.55, dark: 0.42, bolt: 0 },
+    storm: { cloud: 1, rain: 1, fog: 0.42, snow: 0, wind: 1, dark: 0.62, bolt: 1 },
+    fog: { cloud: 0.5, rain: 0, fog: 1, snow: 0, wind: 0.08, dark: 0.18, bolt: 0 },
+    snow: { cloud: 0.72, rain: 0, fog: 0.42, snow: 1, wind: 0.4, dark: 0.26, bolt: 0 },
+  };
+  const WX_NAME = { clear: 'Klar', cloudy: 'Bewölkt', rain: 'Regen', storm: 'Gewitter', fog: 'Nebel', snow: 'Schnee' };
 
   class Sky {
     constructor(scene, world, quality) {
@@ -122,19 +134,46 @@
         scene.add(this.flies);
         this.fliesAt = null;
       }
+      // Wetter: Anteile der Region
+      const wxKey = (world.gen.region && world.gen.region.wx) || ({ snow: 'snow', desert: 'desert', swamp: 'swamp', forest: 'forest', mountain: 'peaks' })[world.gen.biome] || 'mild';
+      this.wxTable = (OW.Regions && OW.Regions.WX[wxKey]) || { clear: 1 };
+      this.wxKind = 'clear'; this.wxT = 200; this.flash = 0; this.boltT = 6; this.cover = 0;
+      this.wx = Object.assign({}, WX_FX.clear);
+      this.onThunder = null;
+      // Regen: Striche, die um die Kamera fallen
+      {
+        const NR = quality.particles ? 1600 : 600, rp = new Float32Array(NR * 3);
+        for (let i = 0; i < NR; i++) rp.set([Math.random() * 50, Math.random() * 26, Math.random() * 50], i * 3);
+        const rg = new T.BufferGeometry(); rg.setAttribute('position', new T.BufferAttribute(rp, 3));
+        this.rainU = { uTime: { value: 0 }, uOrigin: { value: new T.Vector3() }, uScale: { value: 300 }, uA: { value: 0 }, uWind: { value: 0 } };
+        this.rain = new T.Points(rg, new T.ShaderMaterial({
+          uniforms: this.rainU, transparent: true, depthWrite: false,
+          vertexShader: `uniform float uTime, uScale, uWind; uniform vec3 uOrigin; varying float vF;
+            void main(){ vec3 p = position; p.y = mod(p.y - uTime * 17.0, 26.0); p.x += (26.0 - p.y) * uWind * 0.18;
+              p.x = mod(p.x - uOrigin.x, 50.0) + uOrigin.x - 25.0; p.z = mod(p.z - uOrigin.z, 50.0) + uOrigin.z - 25.0; p.y += uOrigin.y - 9.0;
+              vec4 mv = modelViewMatrix * vec4(p, 1.0); vF = clamp(1.0 - length(mv.xyz) / 34.0, 0.0, 1.0) * smoothstep(2.5, 7.0, -mv.z);
+              gl_PointSize = clamp(1.15 * uScale / -mv.z, 2.0, 30.0); gl_Position = projectionMatrix * mv; }`,
+          fragmentShader: `uniform float uA, uWind; varying float vF;
+            void main(){ vec2 q = gl_PointCoord - 0.5; float x = q.x + q.y * uWind * 0.12;
+              float a = (1.0 - smoothstep(0.012, 0.045, abs(x))) * (1.0 - smoothstep(0.1, 0.5, abs(q.y)));
+              if (a < 0.02) discard; gl_FragColor = vec4(0.78, 0.84, 0.92, a * uA * 0.6 * vF); }`,
+        }));
+        this.rain.frustumCulled = false; this.rain.layers.set(1); this.rain.visible = false;
+        scene.add(this.rain);
+      }
       this.snow = null;
-      if (world.gen.biome === 'snow' && quality.particles) {
-        const NS = 900, sp = new Float32Array(NS * 3);
+      if (world.gen.biome === 'snow' || this.wxTable.snow) {
+        const NS = quality.particles ? 900 : 400, sp = new Float32Array(NS * 3);
         for (let i = 0; i < NS; i++) sp.set([Math.random() * 60, Math.random() * 30, Math.random() * 60], i * 3);
         const sg = new T.BufferGeometry(); sg.setAttribute('position', new T.BufferAttribute(sp, 3));
-        this.snowU = { uTime: { value: 0 }, uOrigin: { value: new T.Vector3() }, uScale: { value: 300 } };
+        this.snowU = { uTime: { value: 0 }, uOrigin: { value: new T.Vector3() }, uScale: { value: 300 }, uA: { value: 0 } };
         this.snow = new T.Points(sg, new T.ShaderMaterial({
           uniforms: this.snowU, transparent: true, depthWrite: false,
           vertexShader: `uniform float uTime, uScale; uniform vec3 uOrigin;
             void main(){ vec3 p = position; p.y = mod(p.y - uTime * 1.6, 30.0); p.x += sin(uTime + position.z) * 0.8;
               p.x = mod(p.x - uOrigin.x, 60.0) + uOrigin.x - 30.0; p.z = mod(p.z - uOrigin.z, 60.0) + uOrigin.z - 30.0; p.y += uOrigin.y - 8.0;
               vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_PointSize = 0.16 * uScale / -mv.z; gl_Position = projectionMatrix * mv; }`,
-          fragmentShader: 'void main(){ float d = length(gl_PointCoord - 0.5); gl_FragColor = vec4(1.0, 1.0, 1.0, (1.0 - smoothstep(0.2, 0.5, d)) * 0.85); }',
+          fragmentShader: 'uniform float uA; void main(){ float d = length(gl_PointCoord - 0.5); gl_FragColor = vec4(1.0, 1.0, 1.0, (1.0 - smoothstep(0.2, 0.5, d)) * 0.85 * uA); }',
         }));
         this.snow.frustumCulled = false;
         this.snow.layers.set(1);
@@ -165,6 +204,40 @@
       }
     }
 
+    // ---------- Wetter ----------
+    pickWeather() {
+      const T = this.wxTable, keys = Object.keys(T).filter(k => T[k] > 0 && WX_FX[k]);
+      let sum = keys.reduce((a, k) => a + T[k], 0), r = Math.random() * sum;
+      for (const k of keys) { r -= T[k]; if (r <= 0) return k; }
+      return keys[0] || 'clear';
+    }
+    setWeather(st, snap = true) {
+      let kind = st && st.kind && this.wxTable[st.kind] ? st.kind : st ? this.pickWeather() : 'clear';
+      if (kind === 'rain' && this.world.gen.biome === 'snow') kind = 'snow';
+      this.wxKind = kind; this.wxT = st && st.t > 5 && st.kind === kind ? st.t : 140 + Math.random() * 220;
+      if (snap) Object.assign(this.wx, WX_FX[kind]);
+    }
+    weatherState() { return { kind: this.wxKind, t: Math.round(this.wxT) }; }
+    wxIcon() { const k = this.wxKind; return k === 'clear' ? (this.night > 0.5 ? '🌙' : '☀️') : k === 'cloudy' ? '☁️' : k === 'rain' ? '🌧️' : k === 'storm' ? '⛈️' : k === 'fog' ? '🌫️' : '❄️'; }
+    wxName() { return WX_NAME[this.wxKind] || ''; }
+    updateWeather(dt) {
+      if ((this.wxT -= dt) <= 0) this.setWeather({}, false);
+      const tg = WX_FX[this.wxKind], w = this.wx, k = 1 - Math.exp(-dt / 9);
+      for (const key of Object.keys(tg)) w[key] += (tg[key] - w[key]) * k;
+      // Blitze bei Gewitter
+      this.flash *= Math.exp(-dt * 6);
+      if (w.bolt > 0.6) {
+        this.boltT -= dt;
+        if (this.boltT <= 0) {
+          this.boltT = 5 + Math.random() * 13;
+          this.flash = 1;
+          this.flash2 = 0.25 + Math.random() * 0.2;   // zweites Aufflackern
+          if (this.onThunder) this.onThunder(0.4 + Math.random() * 2.2);
+        }
+        if (this.flash2 > 0) { this.flash2 -= dt; if (this.flash2 <= 0) this.flash = Math.max(this.flash, 0.7); }
+      }
+    }
+
     get hour() { return (this.time * 24) % 24; }
     get clock() { const h = this.hour; return String(Math.floor(h)).padStart(2, '0') + ':' + String(Math.floor((h % 1) * 60)).padStart(2, '0'); }
 
@@ -186,7 +259,19 @@
         return c[k].copy(v1).lerp(v2, tDusk).lerp(v3, tDay);
       };
       for (const k of ['top', 'hor', 'fog', 'sun', 'hemiS', 'hemiG']) mixK(k);
-      const sunI = mixK('sunI'), hemiI = mixK('hemiI');
+      let sunI = mixK('sunI'), hemiI = mixK('hemiI');
+      // Wetter: graue Wolkendecke, Nebel, Blitz
+      this.updateWeather(dt);
+      const wx = this.wx, lum = 0.18 + 0.82 * smooth(-0.15, 0.3, e);
+      if (wx.cloud > 0.01 || wx.fog > 0.01) {
+        const gt = this._gt || (this._gt = new T.Color()), sw = this.world.gen.biome === 'swamp';
+        c.top.lerp(gt.setRGB(0.42 * lum, 0.46 * lum, 0.52 * lum), wx.cloud * 0.8);
+        c.hor.lerp(gt.setRGB(0.6 * lum, 0.64 * lum, 0.68 * lum), wx.cloud * 0.6 + wx.fog * 0.3);
+        c.fog.lerp(sw ? gt.setRGB(0.56 * lum, 0.62 * lum, 0.52 * lum) : gt.setRGB(0.62 * lum, 0.66 * lum, 0.7 * lum), Math.max(wx.cloud * 0.55, wx.fog * 0.85));
+        sunI *= 1 - 0.72 * wx.cloud;
+        hemiI *= 1 - 0.36 * wx.dark;
+      }
+      if (this.flash > 0.02) { const f = this.flash; const wt = this._wt || (this._wt = new T.Color('#dfe6ff')); c.top.lerp(wt, f * 0.55); c.hor.lerp(wt, f * 0.45); hemiI += f * 2.2; }
       // in Höhlen: Himmel und Nebel ins Dunkle (die weggeschnittene Decke wird zur schwarzen Leere)
       const ck = this.caveK || 0;
       if (ck > 0.001) { const dk = this._dark || (this._dark = new T.Color('#08090d')); c.top.lerp(dk, ck); c.hor.lerp(dk, ck); c.fog.lerp(dk, ck * 0.9); }
@@ -216,18 +301,20 @@
 
       const scene = this.scene;
       scene.fog.color.copy(c.fog);
-      const fogNear = this.q.viewDist * 0.45 + viewH * 0.4, fogFar = this.q.viewDist + viewH * 0.8;
+      const fk = this.wx.fog;
+      const fogNear = (this.q.viewDist * 0.45 + viewH * 0.4) * (1 - 0.8 * fk), fogFar = Math.max(30, (this.q.viewDist + viewH * 0.8) * (1 - 0.64 * fk));
       scene.fog.near = fogNear; scene.fog.far = fogFar;
       this.dome.position.copy(cam.position);
       const U = this.domeU;
-      U.uTop.value.copy(c.top); U.uHor.value.copy(c.hor); U.uSun.value.copy(sunDir); U.uSunCol.value.copy(c.sun).multiplyScalar(smooth(-0.12, 0.05, e));
-      U.uMoon.value.set(-sunDir.x, -sunDir.y, -0.2).normalize(); U.uStars.value = this.night;
+      U.uTop.value.copy(c.top); U.uHor.value.copy(c.hor); U.uSun.value.copy(sunDir); U.uSunCol.value.copy(c.sun).multiplyScalar(smooth(-0.12, 0.05, e) * (1 - 0.92 * this.wx.cloud));
+      U.uMoon.value.set(-sunDir.x, -sunDir.y, -0.2).normalize(); U.uStars.value = this.night * (1 - this.wx.cloud);
 
       // Fenster leuchten nachts
-      this.exposure = 1.05 + this.night * 0.3;
+      this.exposure = (1.05 + this.night * 0.3) * (1 - 0.2 * this.wx.dark);
       const W = this.world.mats;
-      W.opaque.emissiveIntensity = this.night * 1.4;
-      this.world.uniforms.uCloud.value = 0.2 * this.day;
+      W.opaque.emissiveIntensity = Math.max(this.night, this.wx.dark * 0.6) * 1.4;
+      this.world.uniforms.uCloud.value = (0.2 + 0.25 * this.wx.cloud) * this.day;
+      this.world.uniforms.uWind.value = 1 + this.wx.wind * 1.7;
 
       // Punktlichter den nächsten Lichtquellen zuteilen
       this.assignT -= dt;
@@ -271,7 +358,9 @@
           pa.needsUpdate = true;
         }
       }
-      if (this.snow) { this.snowU.uTime.value = t; this.snowU.uOrigin.value.copy(focus); this.snowU.uScale.value = pxScale; }
+      const open = 1 - (this.cover || 0);
+      if (this.snow) { this.snowU.uTime.value = t; this.snowU.uOrigin.value.copy(focus); this.snowU.uScale.value = pxScale; this.snowU.uA.value = this.wx.snow * open; this.snow.visible = this.wx.snow * open > 0.02; }
+      if (this.rain) { const R = this.rainU; R.uTime.value = t; R.uOrigin.value.copy(focus); R.uScale.value = pxScale; R.uA.value = this.wx.rain * open; R.uWind.value = this.wx.wind; this.rain.visible = this.wx.rain * open > 0.02; }
       if (this.smokePts) this.updateSmoke(dt, focus, pxScale);
     }
 
@@ -300,7 +389,8 @@
 
     dispose() {
       const s = this.scene;
-      for (const o of [this.sun, this.sun.target, this.hemi, this.dome, this.glow, this.flies, this.snow, this.smokePts, ...this.pool]) if (o) { s.remove(o); if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }
+      for (const o of [this.sun, this.sun.target, this.hemi, this.dome, this.glow, this.flies, this.snow, this.rain, this.smokePts, ...this.pool]) if (o) { s.remove(o); if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }
+      if (this.sun.shadow && this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
       this.glowTex.dispose();
       s.fog = null;
     }

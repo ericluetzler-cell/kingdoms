@@ -608,7 +608,8 @@
     constructor(sys, lair) {
       const names = ['Glutschwinge', 'Aschenzahn', 'Flammrachen', 'Schattenglut', 'Feuerdorn'];
       const nm = names[Math.floor(Math.abs(lair.x * 7 + lair.z * 13)) % names.length];
-      super({ team: 'dragon', hp: 1500, max: 1500, def: 0.2, poise: 9999, radius: 2.8, height: 3.6, name: nm + ', der Drache', boss: true, mass: 30, blood: '#7a1a12', deathSound: 'roar', big: 3.2 });
+      const L = (sys.g.gen && sys.g.gen.lvl) || 1, dhp = Math.round(1500 * (1 + 0.15 * (L - 1)));
+      super({ team: 'dragon', hp: dhp, max: dhp, def: 0.2, poise: 9999, radius: 2.8, height: 3.6, name: nm + ', der Drache', boss: true, mass: 30, blood: '#7a1a12', deathSound: 'roar', big: 3.2 });
       this.sys = sys; this.lair = { x: lair.x, z: lair.z, y: lair.y };
       this.vel = new THREE.Vector3();
       this.pos = new THREE.Vector3(lair.x, lair.y, lair.z);
@@ -925,7 +926,9 @@
       this.kills = s.kills || 0;
       this.fx = new Flames(this.scene);
       const gen = game.gen, ent = gen.ent, v = gen.village;
-      const lvlAt = (x, z) => Math.max(1, Math.min(3, 1 + Math.floor((Math.hypot(x - v.x, z - v.z) - 70) / 65)));
+      // Stufe: weiter weg vom Dorf stärker, dazu die Gefahrenstufe der Region (höchstens 6)
+      const RL = this.RL = gen.lvl || 1;
+      const lvlAt = (x, z) => Math.min(6, Math.max(1, Math.min(3, 1 + Math.floor((Math.hypot(x - v.x, z - v.z) - 70) / 65))) + RL - 1);
       const done = new Set(s.bosses || []);
       this.groups = [];
       (ent.camps || []).forEach((c, i) => this.groups.push({ id: 'camp' + i, comp: c.boss ? 'camp_boss' : 'camp', x: c.x, z: c.z, wander: 7, fire: true, lvl: lvlAt(c.x, c.z), respawn: 480, leash: 40, boss: c.boss, name: c.name }));
@@ -940,7 +943,7 @@
       if (far.length > 20) {
         const route = [];
         for (let k = 0; k < 40 && route.length < 4; k++) { const p = far[Math.floor(R() * far.length)]; if (route.every(q => Math.hypot(q.x - p.x, q.z - p.z) > 40)) route.push({ x: p.x + 0.5, z: p.z + 0.5 }); }
-        if (route.length >= 2) this.groups.push({ id: 'merc', comp: 'merc', x: route[0].x, z: route[0].z, route, ri: 1, lvl: 2, respawn: 600, leash: 60 });
+        if (route.length >= 2) this.groups.push({ id: 'merc', comp: 'merc', x: route[0].x, z: route[0].z, route, ri: 1, lvl: Math.min(6, RL + 1), respawn: 600, leash: 60 });
       }
       for (const gr of this.groups) { if (s.dead && s.dead[gr.id]) gr.deadT = s.dead[gr.id]; if (done.has(gr.id)) gr.cleared = true; }
       // die harmlosen Wölfe der Bevölkerung werden durch echte Rudel ersetzt
@@ -958,7 +961,7 @@
         if (gr.cleared && TYPES[type].boss) return;
         const a = i * 2.4, r = i ? 2.5 + (i % 3) : 0;
         const at = it.post || (it.patrol && it.patrol[0]) || { x: gr.x + Math.cos(a) * r, z: gr.z + Math.sin(a) * r };
-        const e = new Enemy(this, type, at.x, at.z, gr, TYPES[type].boss ? 1 : gr.lvl);
+        const e = new Enemy(this, type, at.x, at.z, gr, TYPES[type].boss ? this.RL || 1 : gr.lvl);
         if (it.post) { e.post = it.post; e.yaw = it.post.yaw || 0; }
         if (it.patrol) e.patrol = it.patrol;
         if (gr.route || gr.march) e.slot = [((i % 2) ? 1.4 : -1.4) * Math.ceil(i / 2) * 0.8, -1.8 * Math.ceil(i / 2)];
@@ -1026,7 +1029,7 @@
       // möglichst nicht direkt neben dem Spieler auftauchen
       pts.sort((a, b) => Math.hypot(b.x - P.pos.x, b.z - P.pos.z) - Math.hypot(a.x - P.pos.x, a.z - P.pos.z));
       const p = pts[Math.floor(R() * Math.min(10, pts.length))];
-      const gr = { id: 'raid' + Date.now(), comp: 'raid', x: p.x + 0.5, z: p.z + 0.5, lvl: 1, raid: true, march: { x: v.x + rr(-4, 4), z: v.z + rr(-4, 4) }, leash: 200, respawn: 0 };
+      const gr = { id: 'raid' + Date.now(), comp: 'raid', x: p.x + 0.5, z: p.z + 0.5, lvl: this.RL || 1, raid: true, march: { x: v.x + rr(-4, 4), z: v.z + rr(-4, 4) }, leash: 200, respawn: 0 };
       this.groups.push(gr);
       this.spawn(gr);
       g.sound.play('horn');

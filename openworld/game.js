@@ -1,6 +1,7 @@
-/* Kingdoms Open World – das Spiel selbst: baut die Welt, startet die Schleife, verbindet alle Teile.
-   Fortschritt (Inventar, Quests, Entdeckungen, geöffnete Truhen, gesammelte Dinge, Position, Tageszeit) wird
-   pro Welt im Browser gespeichert. */
+/* Kingdoms Open World – das Spiel selbst: baut eine Region des Kontinents, startet die Schleife, verbindet alle Teile.
+   Ein Spielstand für den ganzen Kontinent: Inventar, Ausrüstung, Leben, Tageszeit und Wetter gelten überall,
+   Aufgaben, Entdeckungen, geöffnete Truhen, gesammelte Dinge, Gegner und Karte werden je Region gemerkt.
+   An den Grenzübergängen reist man in die Nachbarregion, über die Weltkarte schnell in bekannte Regionen. */
 (function (OW) {
   'use strict';
 
@@ -18,13 +19,17 @@
   const SAFE = { shadows: 0, lights: 3, viewDist: 72, plantDist: 34, particles: false, pixel: 0.75, aa: false, plain: true };
   const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* voll oder gesperrt */ } }, del(k) { try { localStorage.removeItem(k); } catch (e) { /* egal */ } } };
   const LABEL = { herb: 'Mondkraut pflücken', mushroom: 'Pilze sammeln', berry: 'Beeren pflücken', ore: 'Erz abbauen' };
+  const WORLD_KEY = 'kingdoms-ow-welt';
+  // Wasserfarbe je Landschaft (Sumpf trüb, Schnee eisig, Wüste türkis)
+  const WATER_TINT = { swamp: '#8d9c64', snow: '#d2e6f0', desert: '#a8e4e6', ash: '#b4b8a8' };
 
   class Game {
     constructor(opts) {
       this.opts = opts; this.cfg = opts.cfg;
       this.subtitle = opts.subtitle || '';
       this.prefs = Object.assign({ quality: matchMedia('(pointer: coarse)').matches ? 'low' : 'mid', sens: 1 }, JSON.parse(store.get(PREFS_KEY) || '{}'));
-      this.saveKey = 'kingdoms-ow-' + (opts.saveId || this.cfg.seed);
+      this.R = (OW.Regions && OW.Regions.byId[opts.region]) || null;
+      this.saveKey = WORLD_KEY;
       this.running = false; this.paused = true; this.t = 0;
       this.timers = { scan: 0, slow: 0, amb: 0, mini: 0, save: 10 };
       this.target = null; this.lastLoc = ''; this.locT = 0; this.bannerShown = {};
@@ -43,8 +48,14 @@
       this.ui = new OW.UI(root, this);
       this.ui.loading(0.02, 'Die Welt wird erschaffen…', this.opts.title || 'Open World');
       this.sound = new OW.SoundFX();
-      const saved = JSON.parse(store.get(this.saveKey) || 'null');
+      // Spielstand des Kontinents; für diese Region die eigenen Teile darüberlegen
+      const W = this.wsave = JSON.parse(store.get(this.saveKey) || 'null');
+      const rid = this.R ? this.R.id : 'x', rs = W && W.regions && W.regions[rid];
+      const same = W && W.region === rid && !this.opts.entry;
+      const saved = W ? Object.assign({}, W, { gv: 2 }, rs || {}, { pos: same ? W.pos : null, cam: same ? W.cam : null }) : null;
       this.saved = saved;
+      this.visited = new Set(W && W.visited || []);
+      this.visited.add(rid);
       // sicherer Grafikmodus: Laden zuletzt abgebrochen, oder die Grafik ist in den letzten zwei Wochen abgestürzt
       const lost = +(store.get(LOST_KEY) || 0);
       this.safe = !!store.get(BOOT_KEY) || /[?&]safe\b/.test(location.search) || (lost && Date.now() - lost < 14 * 864e5 && this.prefs.quality === 'low');
@@ -58,7 +69,7 @@
         return;
       }
       this.ui.ready();
-      this.ui.showStart(!saved);
+      this.ui.showStart(!saved, !!this.opts.entry, !(saved && saved.story));
       this.running = true;
       this.last = performance.now();
       this.raf = requestAnimationFrame(t => this.frame(t));
@@ -77,16 +88,23 @@
       OW.Mesher.init(tex);
       const world = this.world = new OW.World(gen);
       world.createMaterials(tex, q);
+      if (WATER_TINT[gen.biome]) world.mats.water.color.set(WATER_TINT[gen.biome]);
       // gespeicherte Änderungen (gepflückte Kräuter, abgebautes Erz) übernehmen
       if (saved && saved.blocks) { for (const [x, y, z, id] of saved.blocks) world.set(x, y, z, id); world.dirty.clear(); }
       this.changes = new Map((saved && saved.blocks || []).map(b => [b[0] + ',' + b[1] + ',' + b[2], b]));
 
-      let R;
-      try { R = this.renderer = new THREE.WebGLRenderer({ antialias: q.aa, powerPreference: 'high-performance' }); }
-      catch (e) {
-        // zweiter Versuch mit den sparsamsten Einstellungen, erst dann aufgeben
-        try { R = this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'low-power' }); }
-        catch (e2) { throw new Error(OW.glWhy || '3D-Grafik (WebGL 2) ist auf diesem Gerät nicht verfügbar. Bitte Browser oder System aktualisieren.'); }
+      // beim Reisen bleibt die Grafik (ein WebGL-Kontext für alle Regionen – schont Handys)
+      const shared = this.opts.shared || {};
+      let R = shared.renderer && !shared.lost ? shared.renderer : null;
+      if (R) this.renderer = R;
+      else {
+        try { R = this.renderer = new THREE.WebGLRenderer({ antialias: q.aa, powerPreference: 'high-performance' }); }
+        catch (e) {
+          // zweiter Versuch mit den sparsamsten Einstellungen, erst dann aufgeben
+          try { R = this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'low-power' }); }
+          catch (e2) { throw new Error(OW.glWhy || '3D-Grafik (WebGL 2) ist auf diesem Gerät nicht verfügbar. Bitte Browser oder System aktualisieren.'); }
+        }
+        shared.renderer = R; shared.lost = false;
       }
       R.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pixel));
       R.setSize(window.innerWidth, window.innerHeight);
@@ -95,15 +113,17 @@
       R.shadowMap.enabled = q.shadows > 0; R.shadowMap.type = THREE.PCFSoftShadowMap;
       this.canvas = R.domElement; this.canvas.className = 'ow-canvas';
       // Gerät hat die Grafik zurückgesetzt (zu wenig Speicher, App gewechselt): sauber neu laden statt schwarzem Bild
-      this.canvas.addEventListener('webglcontextlost', e => {
+      this.onCtxLost = e => {
         e.preventDefault();
+        shared.lost = true;
         if (!this.running) return;
         this.save();
         store.set(LOST_KEY, String(Date.now()));   // nächstes Mal sparsamer starten, damit es nicht wieder passiert
         this.ui.toast('⚠️ Das Gerät hat die 3D-Grafik zurückgesetzt. Beim nächsten Start läuft die Welt im sicheren Grafikmodus.');
         this.lostCtx = true;
         setTimeout(() => this.quit(true), 1500);
-      });
+      };
+      this.canvas.addEventListener('webglcontextlost', this.onCtxLost);
       this.root.insertBefore(this.canvas, this.root.firstChild);
       const scene = this.scene = new THREE.Scene();
       const cam = this.camera = new THREE.PerspectiveCamera(this.fov(), window.innerWidth / window.innerHeight, 0.3, 700);
@@ -117,8 +137,10 @@
       this.ui.loading(0.9, 'Die Sonne geht auf…');
       this.sky = new OW.Sky(scene, world, q);
       this.trees = new OW.Trees(world, gen, scene, q);
+      this.sky.onThunder = d => setTimeout(() => { if (this.running) this.sound.play('thunder'); }, d * 1000);
       this.makeRT();
       if (saved && saved.time != null) this.sky.time = saved.time;
+      if (this.sky.setWeather) this.sky.setWeather(saved && saved.weather);
       this.ui.loading(0.93, 'Die Bewohner erwachen…');
       await new Promise(r => setTimeout(r, 0));
       this.pop = new OW.Population(world, gen, scene, {
@@ -128,6 +150,9 @@
       });
       // 5. Spielfigur
       let sp = saved && saved.pos ? saved.pos : gen.spawn;
+      // angereist über einen Grenzübergang: dort ankommen
+      const en = this.opts.entry;
+      if (en && en.side) { const ex = (gen.exits || []).find(e => e.side === en.side); if (ex) sp = ex.arrive; }
       // alter Spielstand: Stand man dort, wo jetzt eine fremde Burg steht, beginnt man auf ihrem Dorfplatz
       if (saved && !saved.gv && sp) for (const k of gen.kingdoms || []) {
         const c = k.castle;
@@ -300,6 +325,8 @@
       const U = this.world.uniforms;
       U.uIndoor.value += ((this.indoor || this.cave ? 1 : 0) - U.uIndoor.value) * (1 - Math.exp(-dt * 5));
       this.sky.caveK = (this.sky.caveK || 0) + ((this.cave ? 1 : 0) - (this.sky.caveK || 0)) * (1 - Math.exp(-dt * 3));
+      this.sky.cover = U.uIndoor.value;
+      this.pop.rain = this.sky.wx && this.sky.wx.rain > 0.45;
 
       // Kamera
       let focus = P.visualPos;
@@ -325,7 +352,7 @@
 
       // Oberfläche
       if (this.questsDirty) { this.questsDirty = false; ui.renderQuests(); }
-      ui.setClock(this.sky.clock, this.sky.night > 0.5);
+      ui.setClock(this.sky.clock, this.sky.night > 0.5, this.sky.wxIcon ? this.sky.wxIcon() : null);
       if ((T.mini -= dt) <= 0) { T.mini = 1 / 20; ui.drawMinimap(P, this.camRig.yaw, this.questTargets()); }
       this.updateMarks(dt);
       I.endFrame();
@@ -468,12 +495,12 @@
       }
       if (!loc) { const z = g.zone[Math.floor(P.pos.z) * g.SX + Math.floor(P.pos.x)]; loc = (g.zoneNames && g.zoneNames[z]) || 'Wildnis'; }
       if (this.indoor) { const b = g.ent.buildings.find(b => P.pos.x >= b.x0 && P.pos.x <= b.x1 + 1 && P.pos.z >= b.z0 && P.pos.z <= b.z1 + 1); if (b) loc = b.name; }
-      if (this.cave && Math.hypot(P.pos.x - g.mine.x, P.pos.z - g.mine.z) < 60) loc = 'Alte Mine';
+      if (this.cave) for (const m of g.mines || []) if (Math.hypot(P.pos.x - m.x, P.pos.z - m.z) < 60) loc = m.name;
       this.ui.setLocation(loc);
       if (loc !== this.lastLoc) { this.lastLoc = loc; this.locT = 0; }
       else if ((this.locT += 0.5) === 1 && (!this.bannerShown[loc] || this.t - this.bannerShown[loc] > 90)) {
         this.bannerShown[loc] = this.t;
-        if (!this.indoor) this.ui.banner(loc, loc === g.names.village ? (this.cfg.realm.name ? 'Provinz im Reich ' + this.cfg.realm.name : '') : '');
+        if (!this.indoor) this.ui.banner(loc, loc === g.names.village && this.R ? this.R.name + ' · Gefahrenstufe ' + this.R.lvl : '');
       }
       // Orte entdecken
       for (const p of g.ent.pois) {
@@ -509,7 +536,7 @@
       let fire = 0;
       for (const s of this.sky.sources) if (s.kind === 'fire') fire = Math.max(fire, 1 - Math.hypot(s.x - P.pos.x, s.z - P.pos.z) / 9);
       if (this.gen.falls) water = Math.max(water, 1.3 * (1 - Math.hypot(this.gen.falls.x - P.pos.x, this.gen.falls.z - P.pos.z) / 22));
-      this.sound.ambient(dt, { water: Math.max(0, Math.min(1.3, water)) * (this.indoor ? 0.3 : 1), trees: trees / n + 0.15, fire, height: Math.max(0, Math.min(1, (P.pos.y - g.WL - 18) / 30)), day: this.sky.day, night: this.sky.night, indoor: this.indoor, cave: this.cave });
+      this.sound.ambient(dt, { water: Math.max(0, Math.min(1.3, water)) * (this.indoor ? 0.3 : 1), trees: trees / n + 0.15, fire, height: Math.max(0, Math.min(1, (P.pos.y - g.WL - 18) / 30)), day: this.sky.day, night: this.sky.night, indoor: this.indoor, cave: this.cave, rain: (this.sky.wx ? this.sky.wx.rain : 0) * (this.indoor || this.cave ? 0.35 : 1), windy: this.sky.wx ? this.sky.wx.wind : 0 });
     }
 
     // ---------- Interaktion ----------
@@ -534,13 +561,18 @@
         const id = W.get(x, y, z), d = OW.BLOCKS[id];
         if (d && d.interact) take({ kind: 'block', x, y, z, id, label: LABEL[d.interact] || 'Nehmen' }, x + 0.5, y + 0.5, z + 0.5, 2.4);
       }
+      // am Rand der Region mit Nachbarn: reisen
+      const ex = this.exitNear(P.pos);
+      if (ex && !best) best = { kind: 'travel', exit: ex, label: 'Reisen nach ' + ex.name + ' ➜' };
       this.target = best;
       if (!best) { this.ui.prompt(null); return; }
       let wp;
       if (best.kind === 'npc') wp = new THREE.Vector3(best.n.pos.x, best.n.pos.y + best.n.fig.height + 0.55, best.n.pos.z);
       else if (best.kind === 'kf') wp = new THREE.Vector3(best.f.pos.x, best.f.pos.y + best.f.height + 0.55, best.f.pos.z);
       else if (best.kind === 'block') wp = new THREE.Vector3(best.x + 0.5, best.y + 1.4, best.z + 0.5);
+      else if (best.kind === 'travel') wp = new THREE.Vector3(P.pos.x, P.pos.y + 2.4, P.pos.z);
       else { const o = best.c || best.p; wp = new THREE.Vector3(o.x, o.y + 1.6, o.z); }
+      if (best.kind === 'travel') { this.ui.prompt(best.label, null); return; }
       wp.project(this.camera);
       this.ui.prompt(best.label, { x: (wp.x + 1) / 2 * window.innerWidth, y: (1 - wp.y) / 2 * window.innerHeight });
     }
@@ -555,6 +587,7 @@
         return;
       }
       if (t.kind === 'kf') { face(t.f.pos.x, t.f.pos.z); this.kingdoms.talk(t.f); return; }
+      if (t.kind === 'travel') { this.travel(t.exit.to, { side: OW.Regions.OPP[t.exit.side] }); return; }
       if (t.kind === 'chest') {
         const c = t.c; face(c.x, c.z);
         if (this.kingdoms && !this.kingdoms.allowChest(c, () => this.openChest(c))) return;
@@ -596,6 +629,44 @@
         this.ui.toast(`+${n} ${OW.ITEMS[item].icon} ${OW.ITEMS[item].name}`, 'item');
       }
     }
+    // ---------- Reisen ----------
+    // Grenzübergang in der Nähe? (am Rand der Region, auf einer Seite mit Nachbarn)
+    exitNear(p) {
+      const g = this.gen, m = 3.2;
+      for (const e of g.exits || []) {
+        const d = e.side === 'N' ? p.z : e.side === 'S' ? g.SZ - p.z : e.side === 'W' ? p.x : g.SX - p.x;
+        if (d < m) return e;
+      }
+      return null;
+    }
+    inFight() { const C = this.combat; return !!(this.enemies && C && (this.enemies.active.some(e => e.alive && e.target === C.pf && e.dist < 30) || (this.enemies.dragon && this.enemies.dragon.alive && this.enemies.dragon.target === C.pf))); }
+    travel(id, entry) {
+      if (this.traveling || !OW.Regions.byId[id]) return;
+      if (this.inFight()) { this.ui.toast('⚔️ Mitten im Kampf könnt Ihr nicht reisen!', 'warn'); return; }
+      this.traveling = true;
+      this.save();
+      const W = this.wsave; W.region = id; W.pos = null; W.cam = null;
+      store.set(this.saveKey, JSON.stringify(W));
+      this.sound.play('step');
+      const f = this.root.querySelector('.ow-fade');
+      f.classList.add('on');
+      setTimeout(() => this.quit(false, { region: id, entry }), 700);
+    }
+    // Schnellreise über die Weltkarte: in eine schon besuchte Region (oder hier zurück ins Dorf)
+    fastTravel(id) {
+      if (this.inFight()) { this.ui.toast('⚔️ Mitten im Kampf könnt Ihr nicht reisen!', 'warn'); return false; }
+      if (this.R && id === this.R.id) {
+        const sp = this.gen.spawn;
+        this.closePanels(true);
+        this.fadeTo(() => { this.player.pos.set(sp.x, sp.y, sp.z); this.player.vel.set(0, 0, 0); this.player.yaw = sp.yaw || 0; this.camRig.yaw = (sp.yaw || 0) + Math.PI; });
+        setTimeout(() => this.resume(), 950);
+        return true;
+      }
+      if (!this.visited.has(id)) return false;
+      this.travel(id, { fast: true });
+      return true;
+    }
+
     setBlock(x, y, z, id) {
       this.world.set(x, y, z, id);
       this.changes.set(x + ',' + y + ',' + z, [x, y, z, id]);
@@ -693,18 +764,27 @@
     changed() { this.dirtySave = true; }
     save() {
       if (!this.player || !this.story) return;
-      const P = this.player;
+      const P = this.player, rid = this.R ? this.R.id : 'x';
       const fog = []; for (let i = 0; i < this.fog.length; i += 8) { let b = 0; for (let j = 0; j < 8; j++) b |= this.fog[i + j] << j; fog.push(String.fromCharCode(b)); }
-      const data = {
-        v: 1, pos: { x: P.pos.x, y: P.pos.y + 0.05, z: P.pos.z, yaw: P.yaw }, cam: { yaw: this.camRig.yaw, pitch: this.camRig.pitch, want: this.camRig.want },
-        time: this.sky.time, inv: this.inv.toJSON(), story: this.story.toJSON(), sword: this.sword,
-        combat: this.combat && this.combat.toJSON(), enemies: this.enemies && this.enemies.toJSON(), kingdoms: this.kingdoms && this.kingdoms.toJSON(),
-        gv: 2, chestsAt: this.things.chests.filter(c => c.opened).map(chestKey),
-        propsAt: this.things.props.filter(p => p.gone).map(p => propKey(p.p)),
-        blocks: [...this.changes.values()], fog: fog.join(''),
-        meta: { name: this.opts.title || this.gen.names.village, info: `${this.story.found.size}/${this.gen.ent.pois.length} Orte · ${Object.keys(this.story.defs).filter(id => this.story.status(id) === 'done').length}/${Object.keys(this.story.defs).length} Aufgaben`, at: Date.now(), launch: this.opts.launchInfo },
+      const W = this.wsave = this.wsave || { regions: {} };
+      W.regions = W.regions || {};
+      this.visited.add(rid);
+      // was nur diese Region betrifft
+      W.regions[rid] = {
+        story: this.story.toJSON(), enemies: this.enemies && this.enemies.toJSON(), kingdoms: this.kingdoms && this.kingdoms.toJSON(),
+        chestsAt: this.things.chests.filter(c => c.opened).map(chestKey), propsAt: this.things.props.filter(p => p.gone).map(p => propKey(p.p)),
+        blocks: [...this.changes.values()], fog: fog.join(''), at: Date.now(),
       };
-      store.set(this.saveKey, JSON.stringify(data));
+      // was überall gilt
+      const done = Object.values(W.regions).reduce((n, r) => n + Object.values((r.story && r.story.quests) || {}).filter(q => q.done).length, 0);
+      const found = Object.values(W.regions).reduce((n, r) => n + ((r.story && r.story.found) || []).length, 0);
+      Object.assign(W, {
+        v: 3, gv: 2, region: rid, pos: { x: P.pos.x, y: P.pos.y + 0.05, z: P.pos.z, yaw: P.yaw }, cam: { yaw: this.camRig.yaw, pitch: this.camRig.pitch, want: this.camRig.want },
+        time: this.sky.time, weather: this.sky.weatherState ? this.sky.weatherState() : null, inv: this.inv.toJSON(), sword: this.sword,
+        combat: this.combat && this.combat.toJSON(), visited: [...this.visited],
+        meta: { name: this.R ? this.R.name : 'Kontinent', info: `${this.visited.size}/12 Regionen · ${found} Orte · ${done} Aufgaben`, at: Date.now() },
+      });
+      store.set(this.saveKey, JSON.stringify(W));
       this.dirtySave = false;
     }
     resetSave() { store.del(this.saveKey); this.quit(true); }
@@ -730,10 +810,10 @@
     }
 
     // ---------- Beenden ----------
-    quit(restart) {
+    quit(restart, travel) {
       if (this.quitting) return;
       this.quitting = true;
-      if (this.world && !restart) this.save();
+      if (this.world && !restart && !travel) this.save();
       this.running = false;
       cancelAnimationFrame(this.raf);
       try {
@@ -749,13 +829,17 @@
         if (this.rt) { this.rt.depthTexture.dispose(); this.rt.dispose(); }
         if (this.post) { this.post.mat.dispose(); this.post.scene.children[0].geometry.dispose(); }
         this.player && this.player.fig.dispose();
+        this.bitGeo && this.bitGeo.dispose();
         this.tex && [this.tex.atlas, this.tex.emissive, this.tex.water].forEach(t => t && t.dispose());
         this.sound.dispose();
-        if (this.renderer) { this.renderer.dispose(); this.renderer.forceContextLoss(); }
+        if (this.canvas && this.onCtxLost) this.canvas.removeEventListener('webglcontextlost', this.onCtxLost);
+        const shared = this.opts.shared;
+        if (this.renderer && travel && shared && !shared.lost) { this.renderer.renderLists.dispose(); this.canvas.remove(); }
+        else if (this.renderer) { this.renderer.dispose(); this.renderer.forceContextLoss(); if (shared) shared.renderer = null; }
       } catch (e) { console.warn(e); }
       this.root.remove();
       if (window.__ow === this) delete window.__ow;
-      this.opts.onExit && this.opts.onExit(restart);
+      this.opts.onExit && this.opts.onExit(restart, travel);
     }
   }
 

@@ -52,13 +52,14 @@
         herbs: { title: 'Mondkraut', giver: 'healer', after: 'arrival', steps: [
           { type: 'have', item: 'herb', n: 5, text: 'Pflücke Mondkraut. Es leuchtet bläulich – am Seeufer und tief im Wald.' },
           { type: 'talk', role: 'healer', take: { herb: 5 }, text: `Bring das Mondkraut zu ${c.healer}.` }], reward: { gold: 8, potion: 2 } },
-        iron: { title: 'Eisen für die Schmiede', giver: 'smith', after: 'arrival', steps: [
-          { type: 'have', item: 'iron', n: 4, text: 'Schlag Eisenerz in der Alten Mine – rostbraune Adern im Fels.', where: 'mine' },
-          { type: 'talk', role: 'smith', take: { iron: 4 }, text: `Bring das Erz zu ${c.smith} in die Schmiede.` }], reward: { gold: 10, sword: 1 } },
+        iron: g.mine ? { title: 'Eisen für die Schmiede', giver: 'smith', after: 'arrival', steps: [
+          { type: 'have', item: 'iron', n: 4, text: `Schlag Eisenerz in der ${g.mine.name || 'Alten Mine'} – rostbraune Adern im Fels.`, where: 'mine' },
+          { type: 'talk', role: 'smith', take: { iron: 4 }, text: `Bring das Erz zu ${c.smith} in die Schmiede.` }], reward: { gold: 10, sword: 1 } } : null,
         berries: { title: 'Beerenkuchen', giver: 'innkeeper', after: 'arrival', steps: [
           { type: 'have', item: 'berry', n: 6, text: 'Pflücke Beeren von den Sträuchern am Waldrand.' },
           { type: 'talk', role: 'innkeeper', take: { berry: 6 }, text: `Bring die Beeren zu ${c.inn} ins Gasthaus.` }], reward: { gold: 6, bread: 2 } },
       };
+      for (const k of Object.keys(D)) if (!D[k]) delete D[k];
       if (g.blds.castle && this.npc('lord')) D.letter = { title: 'Botschaft an die Burg', giver: 'elder', after: 'wood', give: { letter: 1 }, steps: [
         { type: 'talk', role: 'lord', take: { letter: 1 }, text: `Bring den versiegelten Brief zu ${c.lord} in den Thronsaal von ${c.castle}.` }], reward: { gold: 20 } };
       return D;
@@ -122,7 +123,7 @@
       const step = this.step(id);
       if (!step) return null;
       if (step.type === 'talk') { const n = this.npc(step.role); return n ? { x: n.pos.x, z: n.pos.z, y: n.pos.y, npc: n } : null; }
-      if (step.where === 'mine' && this.gen.mine.entrance) return { x: this.gen.mine.entrance.x, z: this.gen.mine.entrance.z };
+      if (step.where === 'mine' && this.gen.mine && this.gen.mine.entrance) return { x: this.gen.mine.entrance.x, z: this.gen.mine.entrance.z };
       return null;
     }
     // Zeichen über Köpfen: ! = neue Aufgabe, ? = Abgabe

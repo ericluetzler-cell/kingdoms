@@ -122,6 +122,9 @@
   def('AWNING_RED', { col: '#c4553a', map: '#c4553a', roof: true, sound: 'grass' });
   def('ROOF_TERRA', { col: '#c8704a', map: '#c06a45', build: true, roof: true });   // Ziegeldach der Wüstenhäuser
   def('AWNING_CREAM', { col: '#f2ead8', map: '#ece4d2', roof: true, sound: 'grass' });
+  // Sumpf: Matschboden und Strohdächer (am Ende, damit gespeicherte Blocknummern gleich bleiben)
+  def('MUD', { col: { top: '#5e5039', side: '#54452f', bottom: '#54452f' }, nat: true, map: '#5a4c36', sound: 'grass' });
+  def('ROOF_THATCH', { col: '#b89a58', map: '#b09050', build: true, roof: true, sound: 'grass' });
 
   // schnelle Nachschlagetabellen für Gittersuche und Kollision
   const N = 256;

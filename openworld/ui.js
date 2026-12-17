@@ -25,7 +25,7 @@
         </div>
         <div class="ow-dialog" hidden><div class="ow-dlg-name"><b></b><small></small></div><p></p><div class="ow-dlg-opts"></div><div class="ow-dlg-more">E ▸</div></div>
         <div class="ow-panel ow-inv" hidden></div>
-        <div class="ow-panel ow-map" hidden><div class="ow-map-head"><b></b><small>M oder Esc zum Schließen</small><button class="ow-x" data-ow="close">✕</button></div><div class="ow-map-wrap"><canvas width="640" height="640"></canvas></div><div class="ow-map-legend"></div></div>
+        <div class="ow-panel ow-map" hidden><div class="ow-map-head"><div class="ow-seg ow-maptabs"><button data-ow="maptab" data-v="region" class="on">Region</button><button data-ow="maptab" data-v="world">🗺️ Kontinent</button></div><b></b><small>M oder Esc zum Schließen</small><button class="ow-x" data-ow="close">✕</button></div><div class="ow-map-wrap"><canvas width="640" height="640"></canvas></div><div class="ow-world" hidden></div><div class="ow-map-legend"></div></div>
         <div class="ow-panel ow-menu" hidden></div>
         <div class="ow-start" hidden></div>
         <div class="ow-load"><div class="ow-load-box"><div class="ow-load-crest">🌍</div><h1>Open World</h1><h2></h2><div class="ow-bar"><i></i></div><p class="ow-load-t">Lade…</p><p class="ow-tip"></p></div></div>
@@ -38,7 +38,7 @@
       this.menu = $('.ow-menu'); this.start = $('.ow-start'); this.load = $('.ow-load'); this.goldEl = $('.ow-gold b');
       this.marks = new Map(); this.bubbles = [];
       this.miniT = 0; this.questDirty = true;
-      const tips = ['Shift gedrückt halten zum Sprinten.', 'Mondkraut leuchtet nachts blau.', 'Häuser kann man betreten – Türen öffnen sich von selbst.', 'Mit dem Mausrad zoomst du die Kamera.', 'Die Leute im Dorf kennen Gerüchte über verborgene Orte.', 'Schwimmen ist erlaubt. Und gesund.'];
+      const tips = ['An den Grenzsteinen am Rand einer Region reist Ihr in die Nachbarregion.', 'Je höher die Gefahrenstufe einer Region, desto stärker die Gegner – und desto reicher die Beute.', 'Über die Weltkarte (M → Kontinent) reist Ihr schnell in Regionen, die Ihr schon kennt.', 'Bei Gewitter lieber unter ein Dach!', 'Shift gedrückt halten zum Sprinten.', 'Mondkraut leuchtet nachts blau.', 'Häuser kann man betreten – Türen öffnen sich von selbst.', 'Mit dem Mausrad zoomst du die Kamera.', 'Die Leute im Dorf kennen Gerüchte über verborgene Orte.', 'Schwimmen ist erlaubt. Und gesund.'];
       $('.ow-tip').textContent = '💡 ' + tips[Math.floor(Math.random() * tips.length)];
       root.addEventListener('click', e => this.onClick(e));
     }
@@ -58,10 +58,21 @@
       setTimeout(() => { this.load.hidden = true; }, 700);
       this.hud.hidden = false;
     }
-    showStart(first) {
+    showStart(first, arrived, fresh) {
       this.start.hidden = false;
+      const R = this.g.R;
+      if (arrived && R) {
+        this.start.innerHTML = `<div class="ow-start-box ow-arrive">
+          <div class="ow-arr-ico">${R.icon}</div><h1>${esc(R.name)}</h1>
+          <p><b>Gefahrenstufe ${R.lvl}</b> · ${esc(this.g.gen.names.village)}${this.g.sky && this.g.sky.wxName ? ' · ' + esc(this.g.sky.wxName()) : ''}</p>
+          <p class="ow-arr-desc">${esc(R.desc || '')}</p>
+          <button class="ow-btn primary" data-ow="play">Weiter</button>
+          <small>${this.g.touch && this.g.touch.active ? 'Tippe zum Weiterspielen.' : 'Klicke, um weiterzuspielen.'}</small></div>`;
+        return;
+      }
       this.start.innerHTML = `<div class="ow-start-box">
-        <h1>${esc(this.g.gen.names.village)}</h1><p>${esc(this.g.subtitle)}</p>
+        <h1>${esc(R ? R.name : this.g.gen.names.village)}</h1><p>${esc(R ? this.g.gen.names.village + ' · Gefahrenstufe ' + R.lvl : this.g.subtitle)}</p>
+        ${first && R ? `<p class="ow-arr-desc">Ein ganzer Kontinent mit zwölf Regionen wartet: Wälder, Gebirge, Sümpfe, Schnee, Wüste, Küste und fremde Königreiche. Ihr beginnt im Dorf ${esc(this.g.gen.names.village)} (Region ${esc(R.name)}). An den Grenzsteinen am Rand reist Ihr weiter.</p>` : fresh && R ? `<p class="ow-arr-desc">${esc(R.desc || '')}</p>` : ''}
         ${this.g.touch && this.g.touch.active ? `<div class="ow-ctrls">
           <div><kbd>🕹️</kbd><span>Linke Seite: Daumen aufsetzen und laufen (weit ziehen = rennen)</span></div>
           <div><kbd>👆</kbd><span>Rechte Seite: wischen dreht die Kamera</span></div>
@@ -111,7 +122,9 @@
       else if (a === 'use') { this.g.useItem(b.dataset.id); this.renderInventory(); }
       else if (a === 'close') { this.g.closePanels(); }
       else if (a === 'tedit') { this.g.touch.edit(true); }
-      else if (a === 'reset') { if (confirm('Fortschritt in dieser Welt löschen und neu beginnen?')) this.g.resetSave(); }
+      else if (a === 'reset') { if (confirm('Den gesamten Fortschritt auf dem Kontinent löschen und ganz neu beginnen?')) this.g.resetSave(); }
+      else if (a === 'maptab') { this.mapTab = b.dataset.v; this.renderMap(); }
+      else if (a === 'fast') { this.g.fastTravel(b.dataset.id); }
     }
     anyOpen() { return !this.dlg.hidden || !this.inv.hidden || !this.map.hidden || !this.menu.hidden || !this.start.hidden; }
 
@@ -229,7 +242,8 @@
           <div class="ow-inv-grid">${items.length ? items.sort((a, b) => (OW.ITEMS[b[0]] && OW.ITEMS[b[0]].gear ? 1 : 0) - (OW.ITEMS[a[0]] && OW.ITEMS[a[0]].gear ? 1 : 0)).map(([id, n]) => { const it = OW.ITEMS[id] || { name: id, icon: '❔' }; const use = ['potion', 'bread', 'berry', 'mushroom', 'fish', 'egg'].includes(id); const gear = it.gear && g.combat; const on = gear && g.combat.isEquipped(id); return `<div class="ow-slot${gear ? ' gear' : ''}${on ? ' on' : ''}" title="${esc(it.name + (it.hint ? ' – ' + it.hint : ''))}"><span>${it.icon}</span>${gear ? '' : `<b>${n}</b>`}<small>${esc(it.name)}</small>${gear ? (on ? '<em>✓ angelegt</em>' : `<button class="ow-btn mini" data-ow="use" data-id="${id}">Ausrüsten</button>`) : use ? `<button class="ow-btn mini" data-ow="use" data-id="${id}">${id === 'potion' ? 'Trinken' : 'Essen'}</button>` : ''}</div>`; }).join('') : '<p class="ow-empty">Noch leer. Sammle Holz, Kräuter, Beeren und Erz.</p>'}</div>
           <div class="ow-inv-side">
             <div class="ow-stat"><span>🪙</span><b>${I.gold}</b><small>Gold</small></div>
-            <div class="ow-stat"><span>🧭</span><b>${found.length}/${g.gen.ent.pois.length}</b><small>Orte entdeckt</small></div>
+            <div class="ow-stat"><span>🧭</span><b>${found.length}/${g.gen.ent.pois.length}</b><small>Orte in ${esc(g.R ? g.R.name : 'der Region')}</small></div>
+            <div class="ow-stat"><span>🗺️</span><b>${Math.max(1, g.visited ? g.visited.size : 1)}/12</b><small>Regionen besucht</small></div>
             ${g.combat ? `<div class="ow-stat"><span>❤️</span><b>${Math.ceil(g.combat.pf.hp)}/${g.combat.pf.max}</b><small>Leben</small></div><div class="ow-stat"><span>⚔️</span><b>${g.enemies ? g.enemies.kills : 0}</b><small>Gegner besiegt</small></div>` : ''}
             <div class="ow-stat"><span>📜</span><b>${done.length}/${Object.keys(S.defs).length}</b><small>Aufgaben erledigt</small></div>
             <h4>Aufgaben</h4>
@@ -304,14 +318,37 @@
       const n = this.root.querySelector('.ow-mini-n');
       n.style.transform = `translate(${Math.sin(-camYaw) * -(R - 10)}px, ${Math.cos(-camYaw) * -(R - 10)}px)`;
     }
-    setClock(text, night) {
+    setClock(text, night, icon) {
       const c = this.root.querySelector('.ow-clock span');
       if (c.textContent !== text) c.textContent = text;
-      this.root.querySelector('.ow-clock i').textContent = night ? '🌙' : '☀️';
+      const ic = icon || (night ? '🌙' : '☀️'), i = this.root.querySelector('.ow-clock i');
+      if (i.textContent !== ic) { i.textContent = ic; i.title = this.g.sky && this.g.sky.wxName ? this.g.sky.wxName() : ''; }
+    }
+    // Kontinent: alle zwölf Regionen; bekannte kann man per Schnellreise besuchen
+    renderWorld() {
+      const g = this.g, RG = OW.Regions, cur = g.R && g.R.id, fight = g.inFight && g.inFight();
+      const W = this.map.querySelector('.ow-world');
+      let html = `<div class="ow-wgrid" style="grid-template-columns:repeat(${RG.COLS},1fr)">`;
+      for (let r = 0; r < RG.ROWS; r++) for (let c = 0; c < RG.COLS; c++) {
+        const R = RG.at(c, r); if (!R) { html += '<div></div>'; continue; }
+        const known = g.visited.has(R.id) || R.id === cur, here = R.id === cur;
+        const nb = g.R && Math.abs(g.R.col - c) + Math.abs(g.R.row - r) === 1;
+        html += `<div class="ow-wcell${here ? ' here' : ''}${known ? '' : ' unknown'}" style="--rc:${R.color}">
+          <span class="ow-wico">${known || nb ? R.icon : '❔'}</span><b>${known || nb ? esc(R.name) : 'Unbekannt'}</b>
+          <small>${known || nb ? 'Gefahrenstufe ' + R.lvl : '&nbsp;'}</small>
+          ${here ? '<em>➤ Ihr seid hier</em>' : known ? `<button class="ow-btn mini" data-ow="fast" data-id="${R.id}"${fight ? ' disabled' : ''}>Reisen</button>` : nb ? '<em>Grenzweg folgen</em>' : ''}
+          ${here ? `<button class="ow-btn mini" data-ow="fast" data-id="${R.id}"${fight ? ' disabled' : ''}>Zum Dorf</button>` : ''}</div>`;
+      }
+      W.innerHTML = html + '</div>';
+      this.map.querySelector('.ow-map-legend').innerHTML = `<span>${g.visited.size || 1}/12 Regionen besucht</span><span>Neue Regionen erreicht Ihr über die Grenzwege am Rand · bekannte per Schnellreise</span>${fight ? '<span>⚔️ Im Kampf kein Reisen</span>' : ''}`;
     }
     renderMap() {
       const g = this.g, c = this.map.querySelector('canvas'), ctx = c.getContext('2d'), S = c.width, k = S / g.world.SX;
-      this.map.querySelector('.ow-map-head b').textContent = g.gen.names.village + ' und Umgebung';
+      const world = this.mapTab === 'world';
+      this.map.querySelectorAll('.ow-maptabs button').forEach(b => b.classList.toggle('on', (b.dataset.v === 'world') === world));
+      this.map.querySelector('.ow-map-wrap').hidden = world; this.map.querySelector('.ow-world').hidden = !world;
+      this.map.querySelector('.ow-map-head b').textContent = world ? 'Der Kontinent' : (g.R ? g.R.name + ' – ' : '') + g.gen.names.village + ' und Umgebung';
+      if (world) { this.renderWorld(); return; }
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(this.mapImg, 0, 0, S, S);
       // Nebel über Unentdecktem
@@ -345,6 +382,9 @@
       ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(7, 8); ctx.lineTo(0, 4); ctx.lineTo(-7, 8); ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.restore();
+      // Grenzübergänge
+      ctx.font = '600 12px Cinzel, serif';
+      for (const e of g.gen.exits || []) { const [x, z] = [Math.min(g.world.SX - 18, Math.max(18, e.x)), Math.min(g.world.SZ - 10, Math.max(10, e.z))]; ctx.fillStyle = '#ffe2a0'; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 3; const t = { N: '▲ ', S: '▼ ', W: '◀ ', E: '▶ ' }[e.side] + e.name; ctx.strokeText(t, x * k, z * k); ctx.fillText(t, x * k, z * k); }
       this.map.querySelector('.ow-map-legend').innerHTML = `<span>➤ Du</span><span><i class="dot"></i> Aufgabe</span><span>⭐ Verborgener Ort</span><span>🏰 Wahrzeichen</span><span>⛺ Lager · 🐉 Boss</span><span>🏰 Königreich · ⚔️ Krieg · 👑 erobert</span><span>${g.story.found.size}/${g.gen.ent.pois.length} entdeckt</span>`;
     }
 
@@ -363,9 +403,9 @@
           <div class="ow-seg">${[[0.6, 'Langsam'], [1, 'Normal'], [1.5, 'Schnell']].map(([v, l]) => `<button class="${Math.abs(sens - v) < 0.01 ? 'on' : ''}" data-ow="sens" data-v="${v}">${l}</button>`).join('')}</div>
           <h4>Ton</h4>
           <div class="ow-seg"><button class="${g.sound.on ? 'on' : ''}" data-ow="sfx">${g.sound.on ? '🔊 Geräusche an' : '🔈 Geräusche aus'}</button><button class="${window.Sound && Sound.music ? 'on' : ''}" data-ow="music">${window.Sound && Sound.music ? '🎵 Musik an' : '🎵 Musik aus'}</button></div>
-          <p class="ow-save-note">Dein Fortschritt wird automatisch gespeichert.</p>
+          <p class="ow-save-note">${g.R ? `${g.R.icon} ${esc(g.R.name)} · Gefahrenstufe ${g.R.lvl} · ${g.sky && g.sky.wxName ? esc(g.sky.wxName()) : ''}<br>` : ''}Dein Fortschritt auf dem Kontinent wird automatisch gespeichert.</p>
           <button class="ow-btn" data-ow="quit">⟵ Zurück zu Kingdoms</button>
-          <button class="ow-btn ghost" data-ow="reset">Welt neu beginnen</button>
+          <button class="ow-btn ghost" data-ow="reset">Kontinent neu beginnen</button>
         </div>`;
     }
     openMenu() { this.renderMenu(); this.menu.hidden = false; }

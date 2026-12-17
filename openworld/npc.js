@@ -138,6 +138,8 @@
         return { x: d.work.x, z: d.work.z, act: 'idle', key: 'post', face: d.face };
       }
       if (night && homeIn && d.role !== 'lord' && d.role !== 'innkeeper') return { x: homeIn.x, z: homeIn.z, act: 'idle', key: 'sleep', hide: true };
+      // bei Regen bleiben Kinder und Bürger lieber drinnen
+      if (S.rain && homeIn && (d.role === 'villager' || d.role === 'child') && this.i % 3) return { x: homeIn.x, z: homeIn.z, act: 'idle', key: 'rain', hide: true };
       if (evening && S.tavern && ['villager', 'farmer', 'smith', 'miner', 'merchant', 'fisher', 'elder'].includes(d.role)) {
         const seats = S.tavern.seats || [], k = this.i % (seats.length + 3);
         if (k < seats.length) return { x: seats[k].x, z: seats[k].z, act: 'sit', key: 'tavern' };

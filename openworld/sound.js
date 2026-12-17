@@ -31,6 +31,8 @@
       this.amb.water = loop('bandpass', 900, 0.6);
       this.amb.wind = loop('lowpass', 420, 0.8);
       this.amb.fire = loop('highpass', 2600, 0.5);
+      this.amb.rain = loop('bandpass', 2400, 0.35);
+      this.amb.rumble = loop('lowpass', 260, 0.7);
       this.birdT = 1; this.crickT = 0; this.fireT = 0;
       return c;
     }
@@ -115,6 +117,7 @@
         case 'blip': this.tone(t, 880, 0, 0.05, 0.04, 'square'); break;
         case 'talk': for (let k = 0; k < 3; k++) this.tone(t + k * 0.07, 300 + r() * 200, 0, 0.06, 0.04, 'triangle'); break;
         case 'click': this.tone(t, 700, 0, 0.04, 0.05, 'triangle'); break;
+        case 'thunder': this.burst(t, 0.25, 'lowpass', 900, 0.5, 0.7, 0.6); this.burst(t + 0.15, 2.6, 'lowpass', 160, 0.9, 0.8, 0.4); this.burst(t + 0.9, 1.8, 'lowpass', 110, 0.6, 0.8, 0.35); break;
         case 'drink': for (let k = 0; k < 4; k++) this.tone(t + k * 0.12, 300 + k * 40, 200, 0.1, 0.06); break;
         case 'eat': for (let k = 0; k < 3; k++) this.burst(t + k * 0.13, 0.07, 'bandpass', 2200, 0.15, 2); break;
         case 'well': this.burst(t, 0.8, 'bandpass', 700, 0.2, 0.6); this.tone(t + 0.4, 500, 300, 0.4, 0.05); break;
@@ -125,7 +128,9 @@
       if (!this.ctx || !this.on) return;
       const c = this.ctx, t = c.currentTime, A = this.amb;
       A.water.g.gain.setTargetAtTime(s.water * 0.22, t, 0.5);
-      A.wind.g.gain.setTargetAtTime(0.03 + s.height * 0.16, t, 1);
+      A.wind.g.gain.setTargetAtTime(0.03 + s.height * 0.16 + (s.windy || 0) * 0.1, t, 1);
+      A.rain.g.gain.setTargetAtTime((s.rain || 0) * 0.3, t, 1.2);
+      A.rumble.g.gain.setTargetAtTime((s.rain || 0) * 0.1, t, 1.2);
       A.fire.g.gain.setTargetAtTime(s.fire * 0.05, t, 0.3);
       if (s.fire > 0.05) { this.fireT -= dt; if (this.fireT <= 0) { this.fireT = 0.05 + Math.random() * 0.25; this.burst(t, 0.03, 'highpass', 3000 + Math.random() * 2000, s.fire * 0.25, 1); } }
       // Vögel am Tag (nicht in Höhlen, nicht drinnen)

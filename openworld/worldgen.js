@@ -20,6 +20,8 @@
     mountain: { hills: 1.45, mount: 1.45, forest: 0.5, trees: ['pine', 'pine', 'oak', 'birch'], flowers: 0.7 },
     desert: { hills: 0.6, mount: 0.75, forest: 0.12, trees: ['palm', 'dead', 'palm'], flowers: 0.1 },
     snow: { hills: 1.1, mount: 1.25, forest: 0.6, trees: ['snowpine', 'snowpine', 'pine'], flowers: 0.2 },
+    swamp: { hills: 0.3, mount: 0.4, forest: 0.85, trees: ['willow', 'dead', 'willow', 'oak', 'dead', 'willow'], flowers: 0.25 },
+    ash: { hills: 1.05, mount: 1, forest: 0.45, trees: ['dead', 'dead', 'oak', 'dead', 'pine'], flowers: 0.04 },
   };
 
   function spline(pts, step = 0.5) {
@@ -40,10 +42,17 @@
   async function generate(cfg, progress) {
     const tick = async (p, label) => { progress(p, label); await new Promise(r => setTimeout(r, 0)); };
     const SX = 320, SZ = 320, SY = 64, WL = 12;
+    // Region des Kontinents (regions.js): feste Lage aller Orte, Merkmale, Grenzübergänge
+    const RG = cfg.region || null;
+    const FT = Object.assign({ castle: true, mine: true, lake: true, falls: true, farms: true, stones: true, ruin: true, giant: true, lookout: true, hermit: true, lair: cfg.lair || null }, RG && RG.feats);
+    const AT = (RG && RG.at) || {};
+    const EXITS = RG ? OW.Regions.exits(RG) : [];
+    const exitOn = side => EXITS.find(e => e.side === side) || null;
     const seed = cfg.seed >>> 0;
     const rnd = rng(seed);
     const biome = BIO[cfg.biome] ? cfg.biome : 'plain';
-    const bio = BIO[biome];
+    const bio = Object.assign({}, BIO[biome]);
+    if (RG) { bio.mount = RG.mount != null ? RG.mount : bio.mount; bio.forest *= RG.forest != null ? RG.forest : 1; }
     const X = OW.B;
     const N = SX * SZ;
     const pick = a => a[Math.floor(rnd() * a.length)];
@@ -65,32 +74,50 @@
       mountain: { top: X.GRASS, under: X.DIRT, wall: X.PLASTER, frame: X.DARK_PLANKS, roofs: [X.ROOF_SLATE, X.ROOF_BROWN, X.ROOF_RED], stone: X.STONEBRICK },
       desert: { top: X.SAND, under: X.SAND, wall: X.SANDSTONE, frame: X.TERRACOTTA, roofs: [X.ROOF_TERRA, X.ROOF_RED], stone: X.SANDSTONE },
       snow: { top: X.SNOW, under: X.DIRT, wall: X.DARK_PLANKS, frame: X.TIMBER, roofs: [X.ROOF_SNOW, X.ROOF_SNOW, X.ROOF_SLATE], stone: X.STONEBRICK },
+      swamp: { top: X.GRASS, under: X.MUD, wall: X.DARK_PLANKS, frame: X.TIMBER, roofs: [X.ROOF_THATCH, X.ROOF_BROWN, X.ROOF_THATCH], stone: X.MOSSY_BRICK },
+      ash: { top: X.GRASS, under: X.DIRT, wall: X.PLASTER, frame: X.DARK_PLANKS, roofs: [X.ROOF_SLATE, X.ROOF_BROWN], stone: X.STONEBRICK },
     }[biome];
 
     const DIRS0 = [[0, -1], [1, 0], [0, 1], [-1, 0]];
     const rnd2 = (() => { const r = rng(seed + 780); return () => r(); })();
     // ---------- Vorlage: wo liegt was ----------
-    const flip = rnd() < 0.5;
+    const flip0 = rnd() < 0.5;
+    const flip = RG ? !!RG.flip : flip0;
     const P = (x, z) => [flip ? SX - 1 - x : x, z];
     const J = (v, a = 8) => v + Math.round((rnd() - 0.5) * 2 * a);
+    const JA = (key, x, z, ax = 6, az = 6) => { const jx = J(x, ax), jz = J(z, az); return AT[key] ? P(AT[key][0], AT[key][1]) : P(jx, jz); };
     const scale = cfg.settlement || 'village';
-    const rv = scale === 'capital' ? 60 : scale === 'town' ? 52 : 42;
-    const V = P(J(160, 6), J(184, 6));
-    const C = P(J(236, 6), J(104, 6));
-    const M = P(J(118, 6), J(84, 4));
-    const LK = P(J(252, 6), J(244, 6));
-    const LR = 23 + Math.floor(rnd() * 5);
-    const PF = P(J(92, 6), J(56, 4));             // Wasserfall-Becken
+    const rv = scale === 'capital' ? 60 : scale === 'town' ? 52 : scale === 'hamlet' ? 32 : 42;
+    const V = JA('V', 160, 184);
+    const C = JA('C', 236, 104, 6, 6);
+    const M = JA('M', 118, 84, 6, 4);
+    const LK = JA('LK', 252, 244);
+    const LR = (biome === 'desert' ? 13 : 23) + Math.floor(rnd() * 5);
+    const PF = JA('PF', 92, 56, 6, 4);             // Wasserfall-Becken
     const farmC = [V[0] + (flip ? -1 : 1) * 54, V[1] + 6];
     const riverX = V[0] + (flip ? 1 : -1) * (rv + 18);
-    const hasRiver = cfg.river !== false;
-    const coast = !!cfg.coast;
+    const hasRiver = RG ? !!FT.falls : cfg.river !== false;
+    const coast = RG ? !!RG.coast : !!cfg.coast;
+    // Weiler und verlassene Dörfer der Region
+    const HAMLETS = ((RG && RG.extra && RG.extra.hamlets) || []).map((h, i) => Object.assign({ i, x: P(h.c[0], h.c[1])[0], z: h.c[1], r: 13 + Math.min(8, h.n) }, h));
+    const lvl = RG ? RG.lvl : 1;
+    // Himmelsrichtung vom Dorf aus (für Gerüchte)
+    const where = (x, z) => ['im Norden', 'im Nordosten', 'im Osten', 'im Südosten', 'im Süden', 'im Südwesten', 'im Westen', 'im Nordwesten'][Math.round(((Math.atan2(x - V[0], -(z - V[1])) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8];
 
     // Fremde Königreiche hinter den Grenzen: Nachbarn auf der Strategiekarte, sonst erfundene Reiche.
     // Eigener Zufall, damit der Rest der Welt (Namen, Lagen) gleich bleibt.
     const KN = 29;
     const kingdoms = gen.kingdoms = [];
-    if (cfg.kingdoms !== false) {
+    if (RG) {
+      for (const [i, s] of (RG.kingdoms || []).entries()) {
+        const [cx, cz] = P(s.c[0], s.c[1]), dir = flip && (s.dir === 1 || s.dir === 3) ? 4 - s.dir : s.dir, F = DIRS0[dir];
+        kingdoms.push({
+          id: 'k' + i, i, name: s.name, ruler: s.ruler, female: !!s.female, color: s.color, style: s.style, dir, x: cx + 0.5, z: cz + 0.5, cx, cz,
+          title: (s.female ? 'Königin von ' : 'König von ') + s.name, real: false, own: false, seat: null,
+          gateP: [cx + F[0] * (KN / 2 + 3), cz + F[1] * (KN / 2 + 3)], approach: [cx + F[0] * (KN / 2 + 20), cz + F[1] * (KN / 2 + 20)],
+        });
+      }
+    } else if (cfg.kingdoms !== false) {
       const kr = rng(seed + 779), kp = a => a[Math.floor(kr() * a.length)];
       const KJ = (v, a) => v + Math.round((kr() - 0.5) * 2 * a);
       const east = flip ? 3 : 1, west = flip ? 1 : 3;
@@ -126,6 +153,12 @@
     for (let z = 0; z < SZ; z++) for (let x = 0; x < SX; x++) {
       const tx = flip ? SX - 1 - x : x, tz = z;
       let h = 16 + fbm(n1, x / 120, z / 120, 4) * 7 * bio.hills + fbm(n2, x / 28, z / 28, 2) * 1.5;
+      if (biome === 'swamp') {
+        // flaches Moor knapp über dem Wasser, dazwischen viele Tümpel
+        h = WL + 1.6 + fbm(n1, x / 90, z / 90, 3) * 2.2 + fbm(n2, x / 20, z / 20, 2) * 0.7;
+        const pv = fbm(n5, x / 24, z / 24, 2) + n6(x / 9, z / 9) * 0.08;
+        if (pv > 0.1) h = lerp(h, WL - 1.1, smooth(0.1, 0.3, pv));
+      }
       let mm = smooth(104, 30, tz + n2(x / 50, 3) * 12);
       if (biome === 'mountain') mm = Math.max(mm, smooth(82, 18, tx) * 0.95, smooth(268, 312, tz) * 0.7);
       mm = clamp(mm * bio.mount, 0, 1.5);
@@ -133,8 +166,15 @@
       const peaks = Math.pow(ridge, 1.8) * (0.55 + 0.45 * (fbm(n4, x / 34, z / 34, 3) * 0.5 + 0.5));
       h += mm * (6 + peaks * 30);
       if (biome === 'desert') h += Math.pow(Math.abs(n5(x / 24 + n2(x / 60, z / 60) * 0.7, z / 42)), 1.4) * 3.2;
-      const edge = Math.min(x, z, SX - 1 - x, SZ - 1 - z);
-      h += smooth(22, 0, edge) * 7 * (coast && tz > 250 ? 0 : 1);
+      // Rand: Hügel, außer an Grenzübergängen (dort führt der Weg hinüber) und an der Küste
+      let rim = 0;
+      for (const [side, d, along] of [['N', z, x], ['S', SZ - 1 - z, x], ['W', x, z], ['E', SX - 1 - x, z]]) {
+        if (d > 22) continue;
+        if (side === 'S' && coast) continue;
+        const ex = exitOn(side);
+        rim = Math.max(rim, smooth(22, 0, d) * (ex ? smooth(8, 30, Math.abs(along - ex.t)) : 1));
+      }
+      h += rim * 7;
       if (coast) h = lerp(h, WL - 7, smooth(268, 296, tz + n2(x / 40, 7) * 10));
       Hf[z * SX + x] = Math.min(h, SY - 9);
       mmask[z * SX + x] = mm;
@@ -150,9 +190,17 @@
     }
     const Hv = WL + 5, Hc = WL + 15;
     flatten(V[0], V[1], rv, rv + 26, Hv);
-    flatten(farmC[0], farmC[1], 24, 40, Hv - 0.4, 0.9);
-    flatten(C[0], C[1], 23, 44, Hc);
-    flatten(M[0], M[1] + 9, 7, 16, Hv + 2, 0.8);
+    if (FT.farms) flatten(farmC[0], farmC[1], 24, 40, Hv - 0.4, 0.9);
+    if (FT.castle) flatten(C[0], C[1], 23, 44, Hc);
+    if (FT.mine) flatten(M[0], M[1] + 9, 7, 16, Hv + 2, 0.8);
+    const MINES = FT.mine ? [{ x: M[0], z: M[1], name: 'Alte Mine', id: 'mine' }] : [];
+    for (const [i, m] of ((RG && RG.extra && RG.extra.mines) || []).entries()) { const [mx, mz] = P(m[0], m[1]); MINES.push({ x: mx, z: mz, name: m[2] || 'Mine', id: 'mine' + (i + 2) }); flatten(mx, mz + 9, 6, 14, Math.max(Hv + 2, Hf[clamp(mz + 12, 0, SZ - 1) * SX + clamp(mx, 0, SX - 1)]), 0.8); }
+    for (const hm of HAMLETS) {
+      let sum = 0, n = 0;
+      for (let dz = -hm.r; dz <= hm.r; dz += 3) for (let dx = -hm.r; dx <= hm.r; dx += 3) { const xx = clamp(hm.x + dx, 0, SX - 1), zz = clamp(hm.z + dz, 0, SZ - 1); sum += Hf[zz * SX + xx]; n++; }
+      hm.y = Math.max(WL + 3, Math.round(sum / n));
+      flatten(hm.x, hm.z, hm.r, hm.r + 18, hm.y, 0.95);
+    }
     for (const k of kingdoms) { const F = DIRS0[k.dir]; flatten(k.cx + F[0] * 9, k.cz + F[1] * 9, 27, 44, Hv + 2); flatten(k.cx + F[0] * 36, k.cz + F[1] * 36, 16, 30, Hv + 2, 0.85); }
 
     // See, Insel, Becken am Wasserfall
@@ -166,9 +214,10 @@
         else if (d < r + 12) Hf[k] = Math.min(Hf[k], WL + 0.2 + (d - r) * 0.55);
       }
     }
-    basin(LK[0], LK[1], LR, 4.5);
     const ISL = [LK[0] + (flip ? -1 : 1) * 7, LK[1] + 5];
-    for (let z = ISL[1] - 7; z <= ISL[1] + 7; z++) for (let x = ISL[0] - 7; x <= ISL[0] + 7; x++) {
+    const island = FT.lake && LR >= 20;
+    if (FT.lake) basin(LK[0], LK[1], LR, biome === 'desert' ? 3 : 4.5);
+    if (island) for (let z = ISL[1] - 7; z <= ISL[1] + 7; z++) for (let x = ISL[0] - 7; x <= ISL[0] + 7; x++) {
       const d = Math.hypot(x - ISL[0], z - ISL[1]);
       if (d < 6) Hf[z * SX + x] = Math.max(Hf[z * SX + x], WL + 2 - d * 0.42);
     }
@@ -260,22 +309,40 @@
     const at = (d, t, o = V) => [o[0] + DIRS[d][0] * t, o[1] + DIRS[d][1] * t];
     const dC = toward(V, C);
     const dirE = flip ? 3 : 1, dirW = flip ? 1 : 3;
+    const SIDE_D = { N: 0, E: 1, S: 2, W: 3 };
+    const EX = d => EXITS.find(e => SIDE_D[e.side] === d) || null;
+    // Punkt t Blöcke vom Rand nach innen, auf Höhe des Übergangs
+    const inner = (e, t) => e.side === 'N' ? [e.x, t] : e.side === 'S' ? [e.x, SZ - 1 - t] : e.side === 'W' ? [t, e.z] : [SX - 1 - t, e.z];
     // Dorfstraßen: gerade aus dem Marktplatz hinaus
-    const mainHW = scale === 'village' ? 1.6 : 2.1;
-    addRoad([V, at(0, rv * 0.7), at(0, rv), [M[0], M[1] + 16], [M[0], M[1] + 6]], mainHW, { name: 'Bergstraße' });
-    addRoad([V, at(dirE, rv * 0.7), at(dirE, rv), [C[0] + (flip ? 30 : -30), C[1] + 44], [C[0], C[1] + 30], [C[0], C[1] + 20]], mainHW, { name: 'Burgweg' });
+    const mainHW = scale === 'village' || scale === 'hamlet' ? 1.6 : 2.1;
+    addRoad([V, at(0, rv * 0.7), at(0, rv), ...(FT.mine ? [[M[0], M[1] + 16], [M[0], M[1] + 6]] : [at(0, rv + 16)])], mainHW, { name: FT.mine ? 'Bergstraße' : 'Nordweg' });
+    addRoad([V, at(dirE, rv * 0.7), at(dirE, rv), ...(FT.castle ? [[C[0] + (flip ? 30 : -30), C[1] + 44], [C[0], C[1] + 30], [C[0], C[1] + 20]] : [at(dirE, rv + 16)])], mainHW, { name: FT.castle ? 'Burgweg' : 'Feldweg' });
     const westEnd = [flip ? SX - 26 : 26, V[1] + 22];
-    const KW = kingdoms[0], KE = kingdoms[1];
-    addRoad([V, at(dirW, rv * 0.7), at(dirW, rv), [riverX, V[1] + 2], [riverX - (flip ? -1 : 1) * 30, V[1] + 8], ...(KW ? [KW.approach, KW.gateP] : [westEnd])], mainHW, { name: KW ? 'Weg nach ' + KW.name : 'Westweg' });
+    const KW = RG ? null : kingdoms[0], KE = RG ? null : kingdoms[1];
+    const exW = EX(dirW), exE = EX(dirE), exS = EX(2), exN = EX(0);
+    addRoad([V, at(dirW, rv * 0.7), at(dirW, rv), [riverX, V[1] + 2], [riverX - (flip ? -1 : 1) * 30, V[1] + 8], ...(KW ? [KW.approach, KW.gateP] : exW ? [inner(exW, 22), inner(exW, 0)] : [westEnd])], mainHW, { name: KW ? 'Weg nach ' + KW.name : exW ? 'Straße nach ' + exW.name : 'Westweg' });
     if (KE) addRoad([at(dirE, rv * 0.85), [V[0] + (flip ? -1 : 1) * (rv + 30), V[1] + 8], KE.approach, KE.gateP], mainHW, { name: 'Königsweg nach ' + KE.name });
+    if (exE) addRoad([at(dirE, rv * 0.85), [V[0] + (flip ? -1 : 1) * (rv + 30), V[1] + 8], inner(exE, 22), inner(exE, 0)], mainHW, { name: 'Straße nach ' + exE.name });
+    if (RG) for (const k of kingdoms) { const d = toward(V, k.approach); addRoad([at(d, rv * 0.85), [lerp(V[0], k.approach[0], 0.55), lerp(V[1], k.approach[1], 0.55) + 6], k.approach, k.gateP], mainHW, { name: 'Königsweg nach ' + k.name }); }
     const southEnd = coast ? [V[0], SZ - 30] : [V[0] - (flip ? -1 : 1) * 12, SZ - 22];
-    addRoad([V, at(2, rv * 0.7), at(2, rv), [V[0] + 4, V[1] + rv + 30], southEnd], mainHW, { name: 'Südweg' });
+    addRoad([V, at(2, rv * 0.7), at(2, rv), [V[0] + 4, Math.min(SZ - 34, V[1] + rv + 30)], ...(exS ? [inner(exS, 18), inner(exS, 0)] : [southEnd])], mainHW, { name: exS ? 'Straße nach ' + exS.name : 'Südweg' });
+    if (exN) addRoad([at(0, rv * 0.85), [lerp(at(0, rv)[0], exN.x, 0.5), Math.max(44, V[1] - rv - 26)], inner(exN, 34), inner(exN, 0)], mainHW, { name: 'Pass nach ' + exN.name });
     // Pfade zum See und zu den Feldern
-    addRoad([at(dirE, rv * 0.85), [farmC[0], farmC[1] + 26], [LK[0] - (flip ? -1 : 1) * (LR + 2), LK[1] - 4]], 1.1, { name: 'Seeweg' });
+    if (FT.lake) addRoad([at(dirE, rv * 0.85), ...(FT.farms ? [[farmC[0], farmC[1] + 26]] : []), [LK[0] - (flip ? -1 : 1) * (LR + 2), LK[1] - 4]], 1.1, { name: biome === 'desert' ? 'Weg zur Oase' : 'Seeweg' });
     if (hasRiver) addRoad([[riverX - (flip ? -1 : 1) * 30, V[1] + 8], [PF[0] - (flip ? -1 : 1) * 10, PF[1] + 40], [PF[0] - (flip ? -1 : 1) * 9, PF[1] + 10]], 1.0, { name: 'Pfad zum Wasserfall' });
-    // Aussichtspunkt oben am Berg
-    const LOOK = P(J(178, 6), J(34, 4));
-    addRoad([[M[0], M[1] + 16], [M[0] + (flip ? -1 : 1) * 26, M[1] + 8], [LOOK[0] - (flip ? -1 : 1) * 14, LOOK[1] + 22], [LOOK[0], LOOK[1] + 6]], 1.0, { name: 'Gipfelpfad' });
+    // Aussichtspunkt oben am Berg (liegt ein Pass im Norden, dann an der Passhöhe)
+    const LOOK0 = P(J(178, 6), J(34, 4));
+    const LOOK = exN ? [exN.x + (exN.x > SX / 2 ? -22 : 22), 30] : LOOK0;
+    if (FT.lookout) {
+      if (exN) addRoad([inner(exN, 34), [LOOK[0], LOOK[1] + 10], [LOOK[0], LOOK[1] + 6]], 1.0, { name: 'Gipfelpfad' });
+      else addRoad([FT.mine ? [M[0], M[1] + 16] : at(0, rv + 10), [(FT.mine ? M[0] : V[0]) + (flip ? -1 : 1) * 26, (FT.mine ? M[1] : V[1] - rv) + 8], [LOOK[0] - (flip ? -1 : 1) * 14, LOOK[1] + 22], [LOOK[0], LOOK[1] + 6]], 1.0, { name: 'Gipfelpfad' });
+    }
+    // Wege zu den Weilern: zum nächsten Punkt einer Straße
+    for (const hm of HAMLETS) {
+      let best = null, bd = 1e9;
+      for (const r of roads) for (let i = 0; i < r.pts.length; i += 3) { const p = r.pts[i], d = Math.hypot(p[0] - hm.x, p[1] - hm.z); if (d < bd && d > hm.r + 6) { bd = d; best = p; } }
+      if (best) addRoad([[hm.x, hm.z], [lerp(hm.x, best[0], 0.5), lerp(hm.z, best[1], 0.5)], best], 1.2, { name: hm.name });
+    }
 
     for (let k = 0; k < N; k++) {
       const d = roadD[k];
@@ -299,13 +366,16 @@
       const mm = mmask[k];
       let top = style.top, under = style.under;
       const wet = nearWater(k);
-      if (h <= WL - 1) { const v = hash2(x, z, seed); top = v < 0.5 ? X.SAND : v < 0.8 ? X.GRAVEL : X.CLAY; under = X.SAND; }
+      if (biome === 'swamp' && h <= WL + 1) { const v = hash2(x, z, seed); top = h <= WL - 1 ? (v < 0.7 ? X.MUD : X.CLAY) : v < 0.55 ? X.MUD : X.GRASS; under = X.MUD; }
+      else if (h <= WL - 1) { const v = hash2(x, z, seed); top = v < 0.5 ? X.SAND : v < 0.8 ? X.GRAVEL : X.CLAY; under = X.SAND; }
       else if (h <= WL + 1 && wet) { top = X.SAND; under = X.SAND; }
       else if (h >= 47) { top = X.SNOWBLOCK; under = X.STONE; }
       else if (slope >= 3 || (mm > 0.75 && h > 30 && hash2(x, z, seed + 9) < 0.55 + (h - 30) * 0.04)) { top = hash2(x, z, seed + 3) < 0.15 ? X.GRAVEL : X.STONE; under = X.STONE; }
       else if (biome === 'desert' && hasRiver && riverD[k] < 11) { top = X.GRASS; under = X.DIRT; }
       else if (biome === 'snow' && h < WL + 3 && wet) { top = X.SNOW; }
       if (biome === 'snow' && top === X.GRASS) top = X.SNOW;
+      if (biome === 'ash' && top === X.GRASS) { const v = hash2(x, z, seed + 5) + n5(x / 14, z / 14) * 0.25; top = v < 0.14 ? X.GRAVEL : v < 0.3 ? X.DIRT : X.GRASS; }
+      if (biome === 'swamp' && top === X.GRASS && n5(x / 11, z / 11) > 0.35) top = X.MUD;
       for (let y = 0; y <= h; y++) B[y * SXZ + k] = y === 0 ? X.DARKSTONE : y === h ? top : y > h - 4 ? under : (biome === 'desert' && y > h - 8 ? X.SANDSTONE : X.STONE);
       for (let y = h + 1; y <= WL; y++) B[y * SXZ + k] = X.WATER;
       if (biome === 'snow' && h < WL && lakeD[k] < 0 && !(hasRiver && riverD[k] < 6)) B[WL * SXZ + k] = X.ICE;
@@ -318,7 +388,7 @@
       const z = Math.floor(k / SX), x = k - z * SX;
       if (d <= roadW[k] + n6(x / 3, z / 3) * 0.6 && H[k] > WL) {
         const vd = Math.hypot(x - V[0], z - V[1]);
-        B[H[k] * SXZ + k] = vd < 16 && scale !== 'village' ? X.PLAZA : X.PATH;
+        B[H[k] * SXZ + k] = vd < 16 && scale !== 'village' && scale !== 'hamlet' ? X.PLAZA : X.PATH;
         gen.occ[k] = 1;
       }
     }
@@ -388,19 +458,21 @@
     // ---------- Gebäude ----------
     await tick(0.3, 'Das Dorf wird gebaut…');
     const S = OW.Structures.S;
-    const vName = cfg.names && cfg.names.village || (pick(NAME_A) + pick(['dorf', 'feld', 'heim', 'au', 'furt', 'tal', 'hausen', 'stett']));
-    const cName = cfg.names && cfg.names.castle || ('Burg ' + pick(NAME_A) + pick(['stein', 'fels', 'eck', 'burg', 'wacht']));
+    const vName0 = pick(NAME_A) + pick(['dorf', 'feld', 'heim', 'au', 'furt', 'tal', 'hausen', 'stett']);
+    const cName0 = 'Burg ' + pick(NAME_A) + pick(['stein', 'fels', 'eck', 'burg', 'wacht']);
+    const vName = RG ? RG.vname : cfg.names && cfg.names.village || vName0;
+    const cName = RG ? RG.cname || cName0 : cfg.names && cfg.names.castle || cName0;
     gen.names = { village: vName, castle: cName };
     const blds = {};
     const want = [];
     want.push(['house', { kind: 'elder', name: 'Haus des Dorfvorstehers', w: 9, d: 8, h: 5 }, 'elder']);
     want.push(['tavern', { name: 'Gasthaus „Zum ' + pick(['Goldenen Hirsch', 'Tanzenden Bären', 'Grünen Krug', 'Schwarzen Raben', 'Lachenden Eber', 'Alten Fass']) + '“' }, 'tavern']);
     want.push(['smithy', {}, 'smithy']);
-    want.push(['chapel', { name: cfg.buildings && cfg.buildings.includes('temple') ? 'Tempel' : 'Kapelle' }, 'chapel']);
+    if (scale !== 'hamlet') want.push(['chapel', { name: cfg.buildings && cfg.buildings.includes('temple') ? 'Tempel' : 'Kapelle' }, 'chapel']);
     if (cfg.buildings && cfg.buildings.includes('library')) want.push(['house', { kind: 'library', name: 'Bibliothek', w: 9, d: 7, h: 5, wall: style.stone }, 'library']);
     if (cfg.buildings && cfg.buildings.includes('barracks')) want.push(['house', { kind: 'barracks', name: 'Kaserne', w: 11, d: 7, h: 4, wall: style.stone }, 'barracks']);
     if (cfg.buildings && cfg.buildings.includes('granary')) want.push(['house', { kind: 'granary', name: 'Kornspeicher', w: 7, d: 7, h: 6 }, 'granary']);
-    const nHouses = scale === 'capital' ? 22 : scale === 'town' ? 15 : 9 + Math.min(4, Math.floor((cfg.pop || 8) / 4));
+    const nHouses = scale === 'capital' ? 22 : scale === 'town' ? 15 : scale === 'hamlet' ? 5 : 9 + Math.min(4, Math.floor((cfg.pop || 8) / 4));
     for (let i = 0; i < nHouses; i++) want.push(['house', { name: 'Wohnhaus' }, null]);
     const slots = [];
     for (let d = 0; d < 4; d++) for (const side of [-1, 1]) {
@@ -424,7 +496,7 @@
       }
     }
     // zweite Häuserreihe für Städte: kleine Gassen parallel zu den Hauptstraßen
-    if (scale !== 'village') {
+    if (scale === 'town' || scale === 'capital') {
       for (let i = 0; i < 10; i++) {
         const a = rnd() * Math.PI * 2, r = rv * (0.45 + rnd() * 0.5);
         const x = Math.round(V[0] + Math.cos(a) * r), z = Math.round(V[1] + Math.sin(a) * r);
@@ -468,8 +540,9 @@
 
     // Burg
     await tick(0.38, 'Die Burg wird errichtet…');
-    blds.castle = S.castle(gen, C[0], C[1] + 18, 2, { name: cName });
-    if (!blds.castle) blds.castle = S.castle(gen, C[0], C[1] + 18, 2, { name: cName, size: 31 });
+    const cStyle = biome === 'desert' ? 'sand' : biome === 'snow' || biome === 'mountain' ? 'hoch' : undefined;
+    if (FT.castle) blds.castle = S.castle(gen, C[0], C[1] + 18, 2, Object.assign({ name: cName }, cStyle && { style: cStyle }));
+    if (FT.castle && !blds.castle) blds.castle = S.castle(gen, C[0], C[1] + 18, 2, Object.assign({ name: cName, size: 31 }, cStyle && { style: cStyle }));
     if (blds.castle) {
       gen.ent.regions.push({ name: cName, x: (blds.castle.x0 + blds.castle.x1) / 2, z: (blds.castle.z0 + blds.castle.z1) / 2, r: 30, kind: 'castle' });
       pois.push({ id: 'castle', name: cName, x: blds.castle.gate.x, y: blds.castle.floorY, z: blds.castle.gate.z, r: 10, landmark: true });
@@ -482,6 +555,7 @@
     // Felder, Mühle, Scheune, Weide
     await tick(0.44, 'Felder werden bestellt…');
     blds.farms = [];
+    if (FT.farms) {
     const fieldAt = (fx, fz, w, d, crop) => {
       for (let z = fz; z < fz + d; z++) for (let x = fx; x < fx + w; x++) {
         const k = z * SX + x;
@@ -526,12 +600,13 @@
     gen.ent.regions.push({ name: 'Felder von ' + vName, x: farmC[0], z: farmC[1], r: 36, kind: 'farm' });
     for (let i = 0; i < 3; i++) { const h = blds.farmhouse || blds.mill; if (h) gen.ent.props.push({ type: 'hay', x: h.front.x + (rnd() - 0.5) * 8, y: 0, z: h.front.z + 3 + rnd() * 3 }); }
     if (blds.farms[0]) { const f = blds.farms[0]; gen.ent.props.push({ type: 'scarecrow', x: (f.x0 + f.x1) / 2 + 0.5, y: f.y, z: (f.z0 + f.z1) / 2 + 0.5 }); }
+    }
 
     // Mine im Berg
     await tick(0.5, 'Die alte Mine wird gegraben…');
-    const mine = { x: M[0], z: M[1] + 6 };
-    {
-      const ex = M[0], ez = M[1] + 6;
+    const mineAt = MM => {
+      const mine = { x: MM.x, z: MM.z + 6, name: MM.name, id: MM.id };
+      const ex = MM.x, ez = MM.z + 6;
       const floorY = Math.max(WL + 3, H[ez * SX + ex] + 1);
       let len = 0;
       for (let t = 0; t < 46; t++) {
@@ -567,17 +642,21 @@
       for (let t = 10; t < 40; t += 7) { const z = ez - t; for (const dx of [-2, 2]) { const x = ex + dx + Math.round(Math.sin(t / 7) * 1.5); if (gen.get(x, floorY + 1, z) === X.STONE) { gen.set(x, floorY + 1, z, X.ORE); ores++; } } }
       gen.set(hx, floorY, hz + 6, X.CRATE); gen.set(hx + 1, floorY, hz + 6, X.BARREL);
       for (const [dx, dz] of [[-4, 0], [4, 0], [0, -4]]) { gen.set(hx + dx, floorY, hz + dz, X.LANTERN); gen.ent.lights.push({ x: hx + dx + 0.5, y: floorY + 0.5, z: hz + dz + 0.5, kind: 'lantern' }); }
-      if (cfg.wonder === 'crystal') for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; gen.set(Math.round(hx + Math.cos(a) * 6), floorY + Math.floor(rnd() * 3), Math.round(hz + Math.sin(a) * 5), X.HERB); }
+      if (cfg.wonder === 'crystal' || MM.name === 'Kristallhöhle') for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; gen.set(Math.round(hx + Math.cos(a) * 6), floorY + Math.floor(rnd() * 3), Math.round(hz + Math.sin(a) * 5), X.HERB); }
       // Eingang mit Holzrahmen, Kisten und Fackeln
       for (let y = floorY; y < floorY + 4; y++) { gen.set(ex - 2, y, ez + 1, X.TIMBER); gen.set(ex + 2, y, ez + 1, X.TIMBER); }
       for (let dx = -2; dx <= 2; dx++) gen.set(ex + dx, floorY + 3, ez + 1, X.TIMBER);
       gen.set(ex - 3, floorY, ez + 2, X.CRATE); gen.set(ex + 3, floorY, ez + 2, X.BARREL); gen.set(ex - 3, floorY + 1, ez + 2, X.TORCH); gen.set(ex + 3, floorY + 1, ez + 2, X.TORCH);
       gen.ent.lights.push({ x: ex - 2.5, y: floorY + 1.6, z: ez + 2.5, kind: 'torch' }, { x: ex + 3.5, y: floorY + 1.6, z: ez + 2.5, kind: 'torch' });
-      gen.ent.props.push({ type: 'sign', x: ex + 0.5, y: floorY + 3, z: ez + 1.5, facing: 2, text: 'Alte Mine' });
+      gen.ent.props.push({ type: 'sign', x: ex + 0.5, y: floorY + 3, z: ez + 1.5, facing: 2, text: MM.name });
       mine.floorY = floorY; mine.entrance = { x: ex + 0.5, z: ez + 3.5 }; mine.cave = { x: hx + 0.5, z: hz + 0.5 }; mine.ores = ores;
-      gen.ent.regions.push({ name: 'Alte Mine', x: hx, z: hz + 14, r: 26, kind: 'mine' });
-      pois.push({ id: 'mine', name: 'Alte Mine', x: ex + 0.5, y: floorY, z: ez + 2, r: 8, landmark: true });
-    }
+      gen.ent.regions.push({ name: MM.name, x: hx, z: hz + 14, r: 26, kind: 'mine' });
+      pois.push(Object.assign({ id: MM.id, name: MM.name, x: ex + 0.5, y: floorY, z: ez + 2, r: 8 }, MM.id === 'mine' ? { landmark: true } : { hint: 'In den Bergen ' + where(ex, ez) + ' liegt die ' + MM.name + '. Man sagt, ganz hinten stehe eine Truhe.' }));
+      if (MM.id !== 'mine') gen.ent.chests.push({ x: hx + 0.5, y: floorY, z: hz - 2.5, facing: 2, loot: { gold: 25 + lvl * 6, item: 'potion' }, poi: MM.id });
+      return mine;
+    };
+    const mines = MINES.map(mineAt), mine = mines[0] || null;
+
 
     // Steg am See und Boot
     const dockAt = (cx, cz, r, name) => {
@@ -609,11 +688,11 @@
       gen.ent.lights.push({ x: Math.round(best.x - dz * 2) + 0.5, y: WL + 2.6, z: Math.round(best.z + dx * 2) + 0.5, kind: 'torch' });
       return { name, start: { x: best.x + 0.5, z: best.z + 0.5 }, end, y: WL + 2 };
     };
-    blds.dock = dockAt(LK[0], LK[1], LR, 'Steg');
-    const lakeName = pick(NAME_A) + 'see';
-    gen.ent.regions.push({ name: lakeName, x: LK[0], z: LK[1], r: LR + 10, kind: 'lake' });
+    if (FT.lake && biome !== 'desert') blds.dock = dockAt(LK[0], LK[1], LR, 'Steg');
+    const lakeName = biome === 'desert' ? 'Oase von ' + vName : pick(NAME_A) + 'see';
+    if (FT.lake) gen.ent.regions.push({ name: lakeName, x: LK[0], z: LK[1], r: LR + 10, kind: 'lake' });
     // Insel mit Schatz
-    {
+    if (island) {
       const x = ISL[0], z = ISL[1], k = z * SX + x;
       gen.ent.chests.push({ x: x + 0.5, y: H[k] + 1, z: z + 0.5, facing: 1, loot: { gold: 20, item: 'relic' }, poi: 'island' });
       gen.occ[k] = 4;
@@ -666,8 +745,8 @@
     const kProps = gen.ent.props.splice(kp0), kChests = gen.ent.chests.splice(kc0);
 
     // Steinkreis
-    {
-      const SC = P(J(58, 6), J(212, 8));
+    if (FT.stones) {
+      const SC = AT.SC ? P(AT.SC[0], AT.SC[1]) : P(J(58, 6), J(212, 8));
       const big = cfg.wonder === 'stones';
       const r = big ? 9 : 6;
       clearing(SC[0], SC[1], r + 5);
@@ -682,12 +761,12 @@
       gen.set(SC[0], h0 + 1, SC[1], X.SLAB_STONE);
       gen.ent.chests.push({ x: SC[0] + 1.5, y: H[k0] + 1, z: SC[1] + 0.5, facing: 2, loot: { gold: 10, item: 'relic' }, poi: 'stones' });
       for (let i = 0; i < 6; i++) { const a = rnd() * 6.28, rr = rnd() * r; const x = Math.round(SC[0] + Math.cos(a) * rr), z = Math.round(SC[1] + Math.sin(a) * rr); if (gen.get(x, H[z * SX + x] + 1, z) === 0) gen.set(x, H[z * SX + x] + 1, z, i % 2 ? X.MUSHROOM_RED : X.HERB); }
-      pois.push({ id: 'stones', name: big ? 'Großer Steinkreis (Weltwunder)' : 'Uralter Steinkreis', x: SC[0] + 0.5, y: h0 + 1, z: SC[1] + 0.5, r: r + 2, hint: 'Im Westwald sollen alte Steine im Kreis stehen.' });
+      pois.push({ id: 'stones', name: big ? 'Großer Steinkreis (Weltwunder)' : 'Uralter Steinkreis', x: SC[0] + 0.5, y: h0 + 1, z: SC[1] + 0.5, r: r + 2, hint: 'Draußen ' + where(SC[0], SC[1]) + ' sollen alte Steine im Kreis stehen.' });
       gen.ent.regions.push({ name: big ? 'Steinkreis' : 'Steinkreis', x: SC[0], z: SC[1], r: r + 6, kind: 'poi' });
     }
     // Ruine eines Wachturms auf einem Hügel
-    {
-      const RU = P(J(46, 6), J(130, 8));
+    if (FT.ruin) {
+      const RU = AT.RU ? P(AT.RU[0], AT.RU[1]) : P(J(46, 6), J(130, 8));
       clearing(RU[0], RU[1], 7);
       const hh = H[RU[1] * SX + RU[0]];
       for (let z = -3; z <= 3; z++) for (let x = -3; x <= 3; x++) {
@@ -702,30 +781,30 @@
       for (let i = 0; i < 10; i++) { const x = RU[0] + Math.floor((rnd() - 0.5) * 12), z = RU[1] + Math.floor((rnd() - 0.5) * 12); const k = z * SX + x; if (Math.abs(x - RU[0]) > 3 || Math.abs(z - RU[1]) > 3) gen.set(x, H[k] + 1, z, X.COBBLE); }
       gen.ent.chests.push({ x: RU[0] + 1.5, y: hh + 1, z: RU[1] + 1.5, facing: 3, loot: { gold: 12, item: 'potion' }, poi: 'ruin' });
       gen.set(RU[0] - 1, hh + 1, RU[1] - 1, X.WEB); gen.set(RU[0] + 2, hh + 3, RU[1] - 2, X.WEB);
-      pois.push({ id: 'ruin', name: 'Verfallener Wachturm', x: RU[0] + 0.5, y: hh + 1, z: RU[1] + 0.5, r: 6, hint: 'Im Westen steht ein zerfallener Turm aus alter Zeit.' });
+      pois.push({ id: 'ruin', name: 'Verfallener Wachturm', x: RU[0] + 0.5, y: hh + 1, z: RU[1] + 0.5, r: 6, hint: 'Weit ' + where(RU[0], RU[1]) + ' steht ein zerfallener Turm aus alter Zeit.' });
       gen.ent.regions.push({ name: 'Verfallener Wachturm', x: RU[0], z: RU[1], r: 10, kind: 'poi' });
     }
     // Uralter Baum
-    const giant = P(J(70, 6), J(276, 6));
-    clearing(giant[0], giant[1], 9);
+    const giant = AT.G ? P(AT.G[0], AT.G[1]) : P(J(70, 6), J(276, 6));
+    if (FT.giant) clearing(giant[0], giant[1], 9);
     // Aussichtspunkt
-    {
+    if (FT.lookout) {
       const k = (LOOK[1] + 6) * SX + LOOK[0];
       const hh = H[k];
       for (let z = -2; z <= 2; z++) for (let x = -2; x <= 2; x++) { const xx = LOOK[0] + x, zz = LOOK[1] + 6 + z; gen.set(xx, hh, zz, X.STONEBRICK); for (let y = hh + 1; y < hh + 6; y++) gen.set(xx, y, zz, 0); gen.occ[zz * SX + xx] = 4; }
       gen.set(LOOK[0], hh + 1, LOOK[1] + 6, X.GOLD); gen.set(LOOK[0], hh + 2, LOOK[1] + 6, X.LANTERN);
       gen.ent.lights.push({ x: LOOK[0] + 0.5, y: hh + 2.5, z: LOOK[1] + 6.5, kind: 'lantern' });
       gen.set(LOOK[0] - 2, hh + 1, LOOK[1] + 6, X.STOOL); gen.set(LOOK[0] + 2, hh + 1, LOOK[1] + 6, X.STOOL);
-      pois.push({ id: 'peak', name: 'Adlerblick', x: LOOK[0] + 0.5, y: hh + 1, z: LOOK[1] + 6.5, r: 4, hint: 'Ein Pfad führt von der Mine hinauf zu einem Schrein mit weitem Blick.' });
+      pois.push({ id: 'peak', name: 'Adlerblick', x: LOOK[0] + 0.5, y: hh + 1, z: LOOK[1] + 6.5, r: 4, hint: exN ? 'Oben am Pass nach ' + exN.name + ' steht ein Schrein mit weitem Blick.' : 'Ein Pfad führt hinauf in die Berge, zu einem Schrein mit weitem Blick.' });
       gen.ent.regions.push({ name: 'Adlerblick', x: LOOK[0], z: LOOK[1] + 6, r: 10, kind: 'poi' });
     }
     // Einsiedlerhütte
-    const HE = P(J(300, 4), J(168, 10));
-    blds.hermit = S.house(gen, HE[0], HE[1], flip ? 1 : 3, { kind: 'hermit', name: 'Einsiedlerhütte', w: 5, d: 5, h: 3, chimney: true, roof: X.ROOF_BROWN, wall: X.DARK_PLANKS });
+    const HE = AT.HE ? P(AT.HE[0], AT.HE[1]) : P(J(300, 4), J(168, 10));
+    if (FT.hermit) blds.hermit = S.house(gen, HE[0], HE[1], flip ? 1 : 3, { kind: 'hermit', name: 'Einsiedlerhütte', w: 5, d: 5, h: 3, chimney: true, roof: X.ROOF_BROWN, wall: X.DARK_PLANKS });
     if (blds.hermit) { clearing(HE[0], HE[1], 8); gen.ent.props.push({ type: 'campfire', x: blds.hermit.front.x, y: 0, z: blds.hermit.front.z + 1 }); }
     // Monsterhort
-    if (cfg.lair) {
-      const LA = P(J(292, 4), J(56, 6));
+    if (FT.lair) {
+      const LA = AT.LA ? P(AT.LA[0], AT.LA[1]) : P(J(292, 4), J(56, 6));
       const hh = H[LA[1] * SX + LA[0]];
       clearing(LA[0], LA[1], 8);
       for (let z = -4; z <= 4; z++) for (let x = -4; x <= 4; x++) {
@@ -739,19 +818,32 @@
       for (let i = 0; i < 8; i++) gen.set(LA[0] + Math.floor((rnd() - 0.5) * 7), hh, LA[1] + Math.floor((rnd() - 0.5) * 7), i % 3 ? X.BONES : X.WEB);
       gen.ent.chests.push({ x: LA[0] + 0.5, y: hh, z: LA[1] + 0.5, facing: 2, loot: { gold: 25, item: 'relic' }, poi: 'lair' });
       gen.ent.lights.push({ x: LA[0] + 0.5, y: hh + 1, z: LA[1] + 2.5, kind: 'eerie' });
-      const lairName = { wolves: 'Wolfsbau', trolls: 'Trollhöhle', dragon: 'Drachenhort', worms: 'Sandwurmnest' }[cfg.lair] || 'Monsterhort';
-      pois.push({ id: 'lair', name: lairName, x: LA[0] + 0.5, y: hh, z: LA[1] + 0.5, r: 6, hint: 'Die Leute meiden den Nordosten. Dort hausen Bestien.' });
+      const lairName = { wolves: 'Wolfsbau', trolls: biome === 'swamp' ? 'Höhle des Moortrolls' : 'Trollhöhle', dragon: 'Drachenhort', worms: 'Sandwurmnest' }[FT.lair] || 'Monsterhort';
+      pois.push({ id: 'lair', name: lairName, x: LA[0] + 0.5, y: hh, z: LA[1] + 0.5, r: 6, hint: 'Die Leute meiden den ' + where(LA[0], LA[1]).replace(/^im /, '') + '. Dort hausen Bestien.' });
       gen.ent.regions.push({ name: lairName, x: LA[0], z: LA[1], r: 14, kind: 'lair' });
-      if (cfg.lair === 'wolves' || cfg.lair === 'dragon') for (let i = 0; i < 3; i++) gen.ent.animals.push({ kind: 'wolf', x: LA[0] + (rnd() - 0.5) * 6, z: LA[1] + 5 + rnd() * 4, zone: { x: LA[0], z: LA[1] + 6, r: 10 } });
+      if (FT.lair === 'wolves' || FT.lair === 'dragon') for (let i = 0; i < 3; i++) gen.ent.animals.push({ kind: 'wolf', x: LA[0] + (rnd() - 0.5) * 6, z: LA[1] + 5 + rnd() * 4, zone: { x: LA[0], z: LA[1] + 6, r: 10 } });
     }
     // Weltwunder in der Nähe des Dorfes
     if (cfg.wonder && ['spring', 'pyramids', 'lighthouse', 'volcano'].includes(cfg.wonder)) {
-      const WP = at(dC === 2 ? 0 : 2, rv + 16, [V[0] + (flip ? 16 : -16), V[1]]);
+      const WP = cfg.wonder === 'lighthouse' && coast ? [V[0] + (flip ? -46 : 46), 262] : cfg.wonder === 'pyramids' && RG ? [V[0] + (flip ? 58 : -58), V[1] + 46] : at(dC === 2 ? 0 : 2, rv + 16, [V[0] + (flip ? 16 : -16), V[1]]);
       const x0 = Math.round(WP[0]), z0 = Math.round(WP[1]);
       const hh = H[z0 * SX + x0];
       const wname = { spring: 'Heilige Quelle', pyramids: 'Pyramide', lighthouse: 'Leuchtturm', volcano: 'Feuerberg' }[cfg.wonder];
+      if (!RG) { /* Weltwunder der Provinz */ }
       clearing(x0, z0, 10);
-      if (cfg.wonder === 'pyramids') for (let s = 0; s < 9; s++) for (let z = -9 + s; z <= 9 - s; z++) for (let x = -9 + s; x <= 9 - s; x++) gen.set(x0 + x, hh + 1 + s, z0 + z, s === 8 ? X.GOLD : X.SANDSTONE);
+      if (cfg.wonder === 'pyramids') {
+        for (let s = 0; s < 9; s++) for (let z = -9 + s; z <= 9 - s; z++) for (let x = -9 + s; x <= 9 - s; x++) gen.set(x0 + x, hh + 1 + s, z0 + z, s === 8 ? X.GOLD : X.SANDSTONE);
+        // Gang von Süden in die Schatzkammer
+        for (let z = -2; z <= 9; z++) for (let x = -1; x <= 1; x++) for (let y = hh + 2; y <= hh + 3; y++) gen.set(x0 + x, y, z0 + z, 0);
+        for (let z = -3; z <= 1; z++) for (let x = -3; x <= 3; x++) for (let y = hh + 2; y <= hh + 4; y++) gen.set(x0 + x, y, z0 + z, 0);
+        for (let x = -3; x <= 3; x += 6) { gen.set(x0 + x, hh + 2, z0 - 3, X.LANTERN); gen.ent.lights.push({ x: x0 + x + 0.5, y: hh + 2.5, z: z0 - 2.5, kind: 'eerie' }); }
+        gen.set(x0 - 2, hh + 2, z0, X.BONES); gen.set(x0 + 2, hh + 2, z0 - 2, X.WEB); gen.set(x0 + 3, hh + 2, z0 + 1, X.BARREL);
+        for (const s of [-2, 2]) { gen.set(x0 + s, hh + 2, z0 + 10, X.TORCH); gen.ent.lights.push({ x: x0 + s + 0.5, y: hh + 2.6, z: z0 + 10.5, kind: 'torch' }); }
+        gen.ent.chests.push({ x: x0 + 0.5, y: hh + 2, z: z0 - 2.5, facing: 2, loot: { gold: 60 + lvl * 10, item: 'relic' }, poi: 'pyramid' });
+        pois.push({ id: 'pyramid', name: 'Schatzkammer der Pyramide', x: x0 + 0.5, y: hh + 2, z: z0 - 1, r: 3.5, hint: 'Die Pyramide ' + where(x0, z0) + ' hat einen Eingang im Süden. Drinnen soll ein Pharaonenschatz liegen.' });
+        for (let z = z0 + 9; z <= z0 + 16; z++) for (let x = x0 - 2; x <= x0 + 2; x++) gen.occ[z * SX + x] = 4;
+        gen.pyramid = { x: x0 + 0.5, z: z0 + 13.5, y: hh + 1 };
+      }
       else if (cfg.wonder === 'spring') {
         for (let z = -4; z <= 4; z++) for (let x = -4; x <= 4; x++) { const d = Math.hypot(x, z); if (d < 4.5) gen.set(x0 + x, hh, z0 + z, d < 3 ? X.WATER : X.STONEBRICK); }
         for (let y = 1; y <= 4; y++) gen.set(x0, hh + y, z0, y === 4 ? X.GOLD : X.STONEBRICK);
@@ -765,11 +857,71 @@
       gen.ent.regions.push({ name: wname, x: x0, z: z0, r: 14, kind: 'poi' });
     }
 
+    // ---------- Weiler und verlassene Dörfer ----------
+    // verfallen lassen: Dach und Wände mit Löchern, keine Tür, kein Licht, kein Rauch, Spinnweben
+    const ruinate = rec => {
+      const inB = (x, z, m = 1) => x >= rec.x0 - m && x <= rec.x1 + m && z >= rec.z0 - m && z <= rec.z1 + m;
+      for (let y = rec.floorY; y < rec.floorY + 14; y++) for (let z = rec.z0 - 1; z <= rec.z1 + 1; z++) for (let x = rec.x0 - 1; x <= rec.x1 + 1; x++) {
+        const id = gen.get(x, y, z); if (!id) continue;
+        const D = OW.BLOCKS[id], hv = hash2(x * 5 + y * 17, z * 3 - y, seed + 404);
+        if (D.roof) { if (hv < 0.55) gen.set(x, y, z, 0); }
+        else if (id === X.WINDOW || id === X.LANTERN || id === X.TORCH) gen.set(x, y, z, hv < 0.6 ? 0 : X.WEB);
+        else if (D.build && y > rec.floorY) { if (hv < 0.16 + (y - rec.floorY) * 0.05) gen.set(x, y, z, 0); else if (hv > 0.85) gen.set(x, y, z, X.MOSSY_BRICK); }
+        else if (id === X.CARPET || id === X.BED || id === X.BED_HEAD) gen.set(x, y, z, hv < 0.5 ? X.WEB : 0);
+      }
+      gen.ent.doors = gen.ent.doors.filter(d => d.building !== rec);
+      gen.ent.smokes = gen.ent.smokes.filter(p => !inB(Math.floor(p.x), Math.floor(p.z), 2));
+      gen.ent.lights = gen.ent.lights.filter(p => !inB(Math.floor(p.x), Math.floor(p.z), 2));
+      if (rec.door) { gen.set(rec.door.x, rec.door.y, rec.door.z, 0); gen.set(rec.door.x, rec.door.y + 1, rec.door.z, 0); }
+      rec.ruined = true; rec.name = 'Verlassenes Haus';
+    };
+    for (const hm of HAMLETS) {
+      const recs = [];
+      for (let i = 0; i < hm.n * 4 && recs.length < hm.n; i++) {
+        const a = i * 2.39996 + hm.i * 1.3, r = 8 + (i % 3) * 3 + Math.floor(i / 6) * 2;
+        const x = Math.round(hm.x + Math.cos(a) * r), z = Math.round(hm.z + Math.sin(a) * r);
+        const rec = S.house(gen, x, z, toward([x, z], [hm.x, hm.z]), { name: 'Haus in ' + hm.name, chimney: !hm.ruined });
+        if (rec) { rec.hamlet = hm.i; recs.push(rec); }
+      }
+      if (hm.ruined) {
+        for (const rec of recs) ruinate(rec);
+        gen.ent.chests = gen.ent.chests.filter(c => !recs.some(r => c.x >= r.x0 && c.x <= r.x1 + 1 && c.z >= r.z0 && c.z <= r.z1 + 1));
+        recs.slice(0, 3).forEach((r, i) => gen.ent.chests.push({ x: r.inside.x, y: r.floorY, z: r.inside.z, facing: 2, loot: { gold: 12 + lvl * 6 + i * 4, item: i === 0 ? 'relic' : 'potion' } }));
+        for (let i = 0; i < 10; i++) { const x = hm.x + Math.floor((rnd() - 0.5) * hm.r * 2), z = hm.z + Math.floor((rnd() - 0.5) * hm.r * 2), k = z * SX + x; if (!gen.occ[k] && H[k] > WL && !gen.get(x, H[k] + 1, z)) gen.set(x, H[k] + 1, z, i % 3 ? X.COBBLE : X.BONES); }
+      } else {
+        S.well(gen, hm.x - 1, hm.z - 1);
+        gen.ent.props.push({ type: 'campfire', x: hm.x + 4.5, y: 0, z: hm.z + 3.5 });
+      }
+      hm.houses = recs;
+      gen.ent.regions.push({ name: hm.name, x: hm.x, z: hm.z, r: hm.r + 8, kind: hm.ruined ? 'ruins' : 'hamlet' });
+      pois.push(Object.assign({ id: 'hamlet' + hm.i, name: hm.name, x: hm.x + 0.5, y: hm.y + 1, z: hm.z + 0.5, r: hm.r }, hm.ruined ? { hint: 'Weit ' + where(hm.x, hm.z) + ' liegt ' + hm.name.replace(/ \(verlassen\)$/, '') + '. Seit Jahren lebt dort niemand mehr.' } : { landmark: true }));
+    }
+    gen.hamlets = HAMLETS;
+
+    // ---------- Grenzübergänge: Grenzsteine, Wegweiser, Banner ----------
+    gen.exits = EXITS.map(e => {
+      const n = DIRS[SIDE_D[e.side]], [ix, iz] = inner(e, 9), [sx, sz] = inner(e, 14);
+      const ax = Math.round(ix), az = Math.round(iz), side = [n[1], -n[0]];
+      for (const s of [-1, 1]) {
+        const px = ax + side[0] * s * 4, pz = az + side[1] * s * 4, k = clamp(pz, 0, SZ - 1) * SX + clamp(px, 0, SX - 1), hh = H[k];
+        if (hh <= WL) continue;
+        for (let y = hh + 1; y <= hh + 3; y++) gen.set(px, y, pz, X.STONEBRICK);
+        gen.set(px, hh + 4, pz, X.TORCH); gen.ent.lights.push({ x: px + 0.5, y: hh + 4.6, z: pz + 0.5, kind: 'torch' });
+        gen.occ[k] = 2;
+      }
+      const sk = clamp(Math.round(sz), 0, SZ - 1) * SX + clamp(Math.round(sx + side[0] * 3), 0, SX - 1);
+      gen.ent.props.push({ type: 'sign', x: Math.round(sx + side[0] * 3) + 0.5, y: H[sk] + 1, z: Math.round(sz + side[1] * 3) + 0.5, facing: (SIDE_D[e.side] + 2) % 4, text: '➜ ' + e.name + ' (Gefahrenstufe ' + OW.Regions.byId[e.to].lvl + ')' });
+      const [px, pz] = inner(e, 6), k = clamp(Math.round(pz), 0, SZ - 1) * SX + clamp(Math.round(px), 0, SX - 1);
+      gen.ent.regions.push({ name: 'Grenze nach ' + e.name, x: ix, z: iz, r: 12, kind: 'border' });
+      return Object.assign({}, e, { arrive: { x: px + 0.5, y: H[k] + 1.2, z: pz + 0.5, yaw: Math.atan2(-n[0], -n[1]) } });
+    });
+
     // ---------- Lager der Banditen und Reviere der Monster (eigener Zufall: bestehende Welten bleiben gleich) ----------
     {
       const r2 = rng(seed + 777);
       const camps = gen.ent.camps = [];
-      const far = (x, z, d0 = rv + 40) => Math.hypot(x - V[0], z - V[1]) > d0 && Math.hypot(x - C[0], z - C[1]) > 52 && Math.hypot(x - M[0], z - M[1]) > 26 && Math.hypot(x - LK[0], z - LK[1]) > LR + 10 && gen.kingdoms.every(k => Math.hypot(x - k.x, z - k.z) > 58);
+      const nCamps = RG ? RG.camps : 2;
+      const far = (x, z, d0 = rv + 40) => Math.hypot(x - V[0], z - V[1]) > d0 && (!FT.castle || Math.hypot(x - C[0], z - C[1]) > 52) && MINES.every(m => Math.hypot(x - m.x, z - m.z) > 26) && (!FT.lake || Math.hypot(x - LK[0], z - LK[1]) > LR + 10) && gen.kingdoms.every(k => Math.hypot(x - k.x, z - k.z) > 58) && HAMLETS.every(h => Math.hypot(x - h.x, z - h.z) > h.r + 26) && EXITS.every(e => Math.hypot(x - e.x, z - e.z) > 40);
       const used = [];
       const free = (x, z, d) => used.every(u => Math.hypot(u[0] - x, u[1] - z) > d);
       const flat = (x, z, rad, maxD = 2) => {
@@ -784,20 +936,20 @@
         return hi - lo <= maxD;
       };
       // zwei Banditenlager abseits der Wege
-      for (let tries = 0; tries < 400 && camps.length < 2; tries++) {
+      for (let tries = 0; tries < 900 && camps.length < nCamps; tries++) {
         const rd = roads[Math.floor(r2() * roads.length)], i = Math.floor(r2() * rd.pts.length), p = rd.pts[i], q = rd.pts[Math.min(rd.pts.length - 1, i + 2)];
         const tx = q[0] - p[0], tz = q[1] - p[1], tl = Math.hypot(tx, tz) || 1, side = r2() < 0.5 ? 1 : -1, off = 11 + r2() * 8;
         const x = Math.round(p[0] - tz / tl * off * side), z = Math.round(p[1] + tx / tl * off * side);
-        if (!far(x, z, rv + 30 + camps.length * 10) || !free(x, z, 70) || !flat(x, z, 5, 2)) continue;
+        if (!far(x, z, rv + 30 + Math.min(2, camps.length) * 10) || !free(x, z, nCamps > 2 ? 52 : 70) || !flat(x, z, 5, 2)) continue;
         used.push([x, z]);
         clearing(x, z, 9);
         const y = H[z * SX + x] + 1;
-        const name = camps.length ? 'Räuberlager' : 'Banditenlager';
+        const name = camps.length ? ['Räuberlager', 'Wegelagererlager', 'Verstecktes Lager', 'Schmugglerlager'][(camps.length - 1) % 4] : 'Banditenlager';
         camps.push({ x: x + 0.5, z: z + 0.5, y, kind: 'bandit', boss: camps.length === 0, name });
         gen.ent.props.push({ type: 'campfire', x: x + 0.5, y, z: z + 0.5 });
         for (let t = 0; t < 3; t++) { const a = t * 2.1 + r2(); gen.ent.props.push({ type: 'tent', x: x + 0.5 + Math.cos(a) * 4.6, y: null, z: z + 0.5 + Math.sin(a) * 4.6, rot: -a + Math.PI / 2, color: ['#a8875a', '#8a6a4a', '#9a7a5a'][t] }); }
         gen.ent.props.push({ type: 'woodpile', x: x + 0.5 + 2.6, y: null, z: z + 0.5 - 2.4 });
-        gen.ent.chests.push({ x: x + 0.5 - 2.2, y, z: z + 0.5 + 2.4, facing: 0, loot: { gold: 18, item: 'potion' }, guarded: true });
+        gen.ent.chests.push({ x: x + 0.5 - 2.2, y, z: z + 0.5 + 2.4, facing: 0, loot: { gold: 14 + lvl * 6, item: 'potion' }, guarded: true });
         gen.ent.regions.push({ name, x, z, r: 13, kind: 'camp' });
       }
       gen.ent.campUsed = used;
@@ -824,7 +976,7 @@
     }
     function tree(x, z, type) {
       const k = z * SX + x, g = H[k], s = surface(k);
-      if (s !== X.GRASS && s !== X.SNOW && s !== X.DIRT && !(type === 'palm' || type === 'dead')) return false;
+      if (s !== X.GRASS && s !== X.SNOW && s !== X.DIRT && !(type === 'palm' || type === 'dead' || (type === 'willow' && s === X.MUD))) return false;
       if (type === 'palm' && s !== X.SAND && s !== X.GRASS) return false;
       const t = rnd();
       // jeder Baum wird für die Darstellung gemerkt (runde Krone, runder Stamm); die Blöcke bleiben für Kollision und Schatten
@@ -836,6 +988,13 @@
         blob(x, g + h + 0.5, z, r, type === 'autumn' ? X.AUTUMN_LEAVES : X.LEAVES);
         rec.h = h + 0.6; rec.crowns.push([0, h + 1.1, 0, r + 0.25, (r + 0.25) / 1.25]);
         if (type === 'autumn') for (let i = 0; i < 6; i++) { const xx = x + Math.floor((rnd() - 0.5) * 6), zz = z + Math.floor((rnd() - 0.5) * 6), kk = zz * SX + xx; if (kk >= 0 && kk < N && !gen.occ[kk] && gen.get(xx, H[kk] + 1, zz) === 0 && H[kk] > WL) gen.set(xx, H[kk] + 1, zz, X.LEAFPILE); }
+      } else if (type === 'willow') {
+        // Trauerweide: kurzer Stamm, breite, flache Krone, hängende Zweige
+        const h = 4 + Math.floor(t * 2), r = 3 + t * 0.7;
+        for (let y = 1; y <= h; y++) gen.set(x, g + y, z, X.TREE_LOG);
+        blob(x, g + h + 0.3, z, r, X.LEAVES, 1.9);
+        for (const [dx, dz] of [[r - 0.5, 0], [-(r - 0.5), 0], [0, r - 0.5], [0, -(r - 0.5)]]) for (let y = h - 2; y <= h; y++) setIfAir(Math.round(x + dx), g + y, Math.round(z + dz), X.LEAVES);
+        rec.h = h + 0.3; rec.crowns.push([0, h + 0.7, 0, r + 0.5, (r + 0.5) / 1.9], [0, h - 0.6, 0, r + 0.1, 1.3]);
       } else if (type === 'bigoak') {
         const h = 7 + Math.floor(t * 3), r = 3.6 + t * 0.6;
         for (let y = 1; y <= h; y++) gen.set(x, g + y, z, X.TREE_LOG);
@@ -874,7 +1033,7 @@
       return true;
     }
     // Riesenbaum (bei Weltenbaum noch größer)
-    {
+    if (FT.giant) {
       const [x, z] = giant, k = z * SX + x, g = H[k];
       const huge = cfg.wonder === 'tree';
       const h = huge ? 22 : 15, tr = huge ? 2 : 1;
@@ -888,7 +1047,7 @@
       gen.set(x + tr + 1, g + 1, z + tr + 1, X.LANTERN); gen.ent.lights.push({ x: x + tr + 1.5, y: g + 1.5, z: z + tr + 1.5, kind: 'lantern' });
       for (let i = 0; i < 8; i++) { const a = rnd() * 6.28, rr = 4 + rnd() * 4; const xx = Math.round(x + Math.cos(a) * rr), zz = Math.round(z + Math.sin(a) * rr); if (gen.get(xx, H[zz * SX + xx] + 1, zz) === 0) gen.set(xx, H[zz * SX + xx] + 1, zz, i % 3 ? X.MUSHROOM_RED : X.MUSHROOM_BROWN); }
       treeAt[k] = 1;
-      pois.push({ id: 'tree', name: huge ? 'Weltenbaum (Weltwunder)' : 'Der Alte Riese', x: x + 0.5, y: g + 1, z: z + tr + 1.5, r: 6, hint: 'Im Süden steht ein Baum, so alt wie das Königreich selbst.' });
+      pois.push({ id: 'tree', name: huge ? 'Weltenbaum (Weltwunder)' : 'Der Alte Riese', x: x + 0.5, y: g + 1, z: z + tr + 1.5, r: 6, hint: 'Weit ' + where(x, z) + ' steht ein Baum, so alt wie das Land selbst.' });
       gen.ent.regions.push({ name: huge ? 'Weltenbaum' : 'Der Alte Riese', x, z, r: 14, kind: 'poi' });
     }
 
@@ -896,9 +1055,10 @@
       const tx = flip ? SX - 1 - x : x;
       let f = bio.forest * (0.45 + fbm(n4, x / 70, z / 70, 2) * 0.9);
       f += smooth(110, 50, tx) * 0.55 * Math.min(1, bio.forest + 0.3);
-      f += smooth(30, 0, Math.hypot(x - giant[0], z - giant[1]) - 20) * 0.5;
+      if (FT.giant) f += smooth(30, 0, Math.hypot(x - giant[0], z - giant[1]) - 20) * 0.5;
       f -= smooth(rv + 30, rv, Math.hypot(x - V[0], z - V[1])) * 0.9;
-      f -= smooth(30, 18, Math.hypot(x - farmC[0], z - farmC[1])) * 0.8;
+      if (FT.farms) f -= smooth(30, 18, Math.hypot(x - farmC[0], z - farmC[1])) * 0.8;
+      for (const hm of HAMLETS) if (!hm.ruined) f -= smooth(hm.r + 14, hm.r, Math.hypot(x - hm.x, z - hm.z)) * 0.8;
       if (blds.castle) f -= smooth(36, 26, Math.hypot(x - C[0], z - C[1] - 18)) * 0.9;
       return clamp(f, 0, 1.2);
     };
@@ -910,7 +1070,7 @@
         const k = z * SX + x;
         if (gen.occ[k] || H[k] <= WL) continue;
         const s = surface(k);
-        if (s !== X.GRASS && s !== X.SNOW && s !== X.SAND && s !== X.DIRT) continue;
+        if (s !== X.GRASS && s !== X.SNOW && s !== X.SAND && s !== X.DIRT && s !== X.MUD) continue;
         if (gen.get(x, H[k] + 1, z) !== 0) continue;
         const fm = forestMask(x, z);
         const hv = hash2(x, z, seed + 21);
@@ -920,7 +1080,8 @@
           for (let dz = -2; dz <= 2 && ok; dz++) for (let dx = -2; dx <= 2; dx++) if (treeAt[(z + dz) * SX + x + dx]) { ok = false; break; }
           if (ok) { const type = g > 34 ? (biome === 'snow' ? 'snowpine' : 'pine') : pick(bio.trees); if (tree(x, z, type)) continue; }
         }
-        if (fm < 0.35 && hv < 0.0035 && canGrow(x, z, 2) && s === X.GRASS) { if (tree(x, z, rnd() < 0.7 ? 'oak' : 'birch')) continue; }
+        if (fm < 0.35 && hv < 0.0035 && canGrow(x, z, 2) && s === X.GRASS) { if (tree(x, z, biome === 'swamp' ? 'willow' : biome === 'ash' ? 'dead' : rnd() < 0.7 ? 'oak' : 'birch')) continue; }
+        if (biome === 'swamp' && s === X.MUD && hv < 0.012 && canGrow(x, z, 2)) { if (tree(x, z, rnd() < 0.6 ? 'willow' : 'dead')) continue; }
         if (biome === 'desert' && s === X.SAND && hv < 0.004) {
           const ch = 1 + Math.floor(rnd() * 3);
           for (let y = 1; y <= ch; y++) gen.set(x, g + y, z, X.CACTUS);
@@ -931,7 +1092,9 @@
         const pn = n5(x / 9, z / 9), r2 = hash2(x, z, seed + 33);
         const wetk = nearWater(k);
         let id = 0;
-        if (s === X.SAND) id = biome === 'desert' ? (r2 < 0.02 ? X.DEADBUSH : 0) : (wetk && r2 < 0.12 ? X.REED : 0);
+        if (s === X.MUD) id = r2 < 0.3 ? X.REED : r2 < 0.42 ? X.TALLGRASS : r2 < 0.46 ? X.FERN : r2 < 0.475 ? X.MUSHROOM_BROWN : 0;
+        else if (s === X.SAND) id = biome === 'desert' ? (r2 < 0.02 ? X.DEADBUSH : 0) : (wetk && r2 < 0.12 ? X.REED : 0);
+        else if (biome === 'ash' && (s === X.GRASS || s === X.DIRT)) id = r2 < 0.05 ? X.DEADBUSH : r2 < 0.2 ? X.TALLGRASS : r2 < 0.203 ? X.BONES : 0;
         else if (wetk && r2 < 0.18) id = X.REED;
         else if (fm > 0.5) {
           if (r2 < 0.09) id = X.FERN;
@@ -949,9 +1112,17 @@
         if (id) gen.set(x, g + 1, z, id);
       }
     }
+    // Seerosen auf ruhigem, flachem Wasser
+    for (let z = 3; z < SZ - 3; z++) for (let x = 3; x < SX - 3; x++) {
+      const k = z * SX + x;
+      if (H[k] > WL - 1 || gen.occ[k] >= 2 || B[WL * SXZ + k] !== X.WATER || B[(WL + 1) * SXZ + k]) continue;
+      if (hasRiver && riverD[k] < 8) continue;
+      const p = biome === 'swamp' ? 0.09 : lakeD[k] > -8 && lakeD[k] < 0 ? 0.03 : 0;
+      if (p && hash2(x, z, seed + 61) < p) B[(WL + 1) * SXZ + k] = X.LILYPAD;
+    }
     // Mondkraut gezielt am Seeufer und im Wald verteilen
     const herbSpots = [];
-    for (let a = 0; a < Math.PI * 2 && herbs < 7; a += 0.45) {
+    for (let a = 0; FT.lake && a < Math.PI * 2 && herbs < 7; a += 0.45) {
       const x = Math.round(LK[0] + Math.cos(a) * (LR + 4)), z = Math.round(LK[1] + Math.sin(a) * (LR + 4)), k = z * SX + x;
       if (x < 3 || z < 3 || x >= SX - 3 || z >= SZ - 3 || gen.occ[k] >= 2 || H[k] <= WL) continue;
       const id = gen.get(x, H[k] + 1, z);
@@ -996,17 +1167,20 @@
       if (gen.zone[k] === 0 && forestMask(x, z) > 0.55) gen.zone[k] = 1;
       if (hasRiver && riverD[k] < 7) gen.zone[k] = 5;
     }
-    gen.zoneNames = ['Wiesen von ' + vName, forestName, mountName, lakeName, 'Felder von ' + vName, riverName];
+    const openName = ({ desert: 'Dünen von ', snow: 'Schneefelder von ', swamp: 'Moor von ', ash: 'Ödland von ', mountain: 'Hochweiden von ' })[biome] || 'Wiesen von ';
+    gen.zoneNames = [openName + vName, biome === 'swamp' ? pick(NAME_A) + 'bruch' : forestName, mountName, lakeName, 'Felder von ' + vName, riverName];
     gen.ent.regions.unshift({ name: vName, x: V[0], z: V[1], r: rv + 12, kind: 'village' });
 
     // Farbton von Gras und Laub: trockenere und sattere Flecken
     for (let z = 0; z < SZ; z++) for (let x = 0; x < SX; x++) {
       const k = z * SX + x;
-      const dry = clamp(n4(x / 90, z / 90) * 0.7 + 0.3, 0, 1) * (biome === 'desert' ? 1.4 : biome === 'forest' ? 0.5 : 0.85);
+      const dry = clamp(n4(x / 90, z / 90) * 0.7 + 0.3, 0, 1) * (biome === 'desert' ? 1.4 : biome === 'forest' ? 0.5 : biome === 'swamp' ? 0.3 : 0.85);
       const lush = forestMask(x, z) * 0.12;
-      gen.tint[k * 3] = 1 + dry * 0.16 - lush;
-      gen.tint[k * 3 + 1] = 1 + dry * 0.03 - lush * 0.3;
-      gen.tint[k * 3 + 2] = 1 - dry * 0.22 - lush * 0.2;
+      let r = 1 + dry * 0.16 - lush, g = 1 + dry * 0.03 - lush * 0.3, b = 1 - dry * 0.22 - lush * 0.2;
+      if (biome === 'swamp') { r *= 0.82; g *= 0.86; b *= 0.62; }
+      // Ödland: Gras wird grau-braun (Farbton ist ein Faktor auf die Blockfarbe, daher Grün dämpfen, Blau anheben)
+      if (biome === 'ash') { r *= 0.95; g *= 0.72; b *= 1.18; }
+      gen.tint[k * 3] = r; gen.tint[k * 3 + 1] = g; gen.tint[k * 3 + 2] = b;
     }
 
     // ---------- Bewohner ----------
@@ -1029,7 +1203,7 @@
     for (const st of (blds.stalls || []).slice(0, 2)) { const f = coin(); npcs.push({ role: 'merchant', name: nm(f), female: f, title: f ? 'Händlerin' : 'Händler', home: st, work: H1(st.spot), act: 'stand' }); }
     if (blds.farms.length) for (let i = 0; i < 2; i++) { const f = blds.farms[i % blds.farms.length], fem = i === 1; npcs.push({ role: 'farmer', name: nm(fem), female: fem, title: fem ? 'Bäuerin' : 'Bauer', home: blds.farmhouse, work: { x: (f.x0 + f.x1) / 2 + 0.5, z: f.z0 - 1.5 }, act: 'farm', field: f }); }
     if (blds.dock) npcs.push({ role: 'fisher', name: nm(), female: false, title: 'Fischer', home: null, work: { x: blds.dock.end.x, z: blds.dock.end.z }, act: 'fish', y: blds.dock.y });
-    npcs.push({ role: 'miner', name: nm(), female: false, title: 'Bergmann', home: null, work: { x: mine.entrance.x + 2, z: mine.entrance.z + 1 }, act: 'stand' });
+    if (mine) npcs.push({ role: 'miner', name: nm(), female: false, title: 'Bergmann', home: null, work: { x: mine.entrance.x + 2, z: mine.entrance.z + 1 }, act: 'stand' });
     if (blds.castle) {
       npcs.push({ role: 'lord', name: ruler, title: lordTitle, female: cfg.realm && cfg.realm.ruler ? undefined : lordF, home: blds.castle.keep, work: H1(blds.castle.throne), y: blds.castle.throne.y, act: 'throne', indoor: true, crown: true });
       npcs.push({ role: 'captain', name: nm(), female: false, title: 'Hauptmann', home: blds.castle, work: H1(blds.castle.yard[0]), act: 'stand', guard: true });
@@ -1052,16 +1226,24 @@
           home, kingdom: k.id, anchor: { x: k.square.x, z: k.square.z }, color: k.color, act: 'wander' });
       }
     }
+    // Bewohner der Weiler
+    for (const hm of HAMLETS) {
+      if (hm.ruined) continue;
+      for (let i = 0; i < Math.min(5, hm.houses.length + 1); i++) {
+        const f = i % 2 === 1;
+        npcs.push({ role: i === 0 ? 'farmer' : 'villager', name: nm(f), female: f, title: (i === 0 ? (f ? 'Bäuerin' : 'Bauer') : f ? 'Bürgerin' : 'Bürger') + ' aus ' + hm.name, home: hm.houses[i % Math.max(1, hm.houses.length)] || null, anchor: { x: hm.x + 0.5, z: hm.z + 0.5 }, act: 'wander' });
+      }
+    }
     // Tiere im Dorf und in der Wildnis
     for (let i = 0; i < 7; i++) { const p = plaza(i * 0.9); gen.ent.animals.push({ kind: 'chicken', x: p.x + (rnd() - 0.5) * 20, z: p.z + (rnd() - 0.5) * 20, zone: { x: V[0], z: V[1], r: 18 } }); }
-    for (let i = 0; i < 3; i++) gen.ent.animals.push({ kind: 'pig', x: farmC[0] + (rnd() - 0.5) * 20, z: farmC[1] - 26 + rnd() * 6, zone: { x: farmC[0], z: farmC[1] - 26, r: 10 } });
+    for (let i = 0; FT.farms && i < 3; i++) gen.ent.animals.push({ kind: 'pig', x: farmC[0] + (rnd() - 0.5) * 20, z: farmC[1] - 26 + rnd() * 6, zone: { x: farmC[0], z: farmC[1] - 26, r: 10 } });
     for (let i = 0; i < 6; i++) { const a = rnd() * 6.28; const p = [giant[0] + Math.cos(a) * 30, giant[1] - 30 + Math.sin(a) * 30]; gen.ent.animals.push({ kind: i < 4 ? 'deer' : 'rabbit', x: p[0], z: p[1], zone: { x: p[0], z: p[1], r: 26 } }); }
     gen.ent.animals.push({ kind: 'dog', x: V[0] + 3, z: V[1] + 3, zone: { x: V[0], z: V[1], r: 25 } });
 
     // Reviere der Monster (nach den Wäldern, damit Goblins im Wald hausen)
     {
       const r2 = rng(seed + 778), used = gen.ent.campUsed.slice(), lairs = gen.ent.lairs = [];
-      const far = (x, z, d0) => Math.hypot(x - V[0], z - V[1]) > d0 && Math.hypot(x - C[0], z - C[1]) > 52 && Math.hypot(x - M[0], z - M[1]) > 26 && Math.hypot(x - LK[0], z - LK[1]) > LR + 10 && gen.kingdoms.every(k => Math.hypot(x - k.x, z - k.z) > 58);
+      const far = (x, z, d0) => Math.hypot(x - V[0], z - V[1]) > d0 && (!FT.castle || Math.hypot(x - C[0], z - C[1]) > 52) && MINES.every(m => Math.hypot(x - m.x, z - m.z) > 26) && (!FT.lake || Math.hypot(x - LK[0], z - LK[1]) > LR + 10) && gen.kingdoms.every(k => Math.hypot(x - k.x, z - k.z) > 58) && HAMLETS.every(h => Math.hypot(x - h.x, z - h.z) > h.r + 20) && EXITS.every(e => Math.hypot(x - e.x, z - e.z) > 36);
       const free = (x, z, d) => used.every(u => Math.hypot(u[0] - x, u[1] - z) > d);
       const flat = (x, z, rad, maxD) => {
         if (x < rad + 6 || z < rad + 6 || x >= SX - rad - 6 || z >= SZ - rad - 6) return false;
@@ -1081,15 +1263,19 @@
           lairs.push({ kind, x: x + 0.5, z: z + 0.5, y: H[k] + 1 });
         }
       };
-      pickSpot(k => gen.zone[k] === 1, rv + 35, 3, 'goblin');
-      pickSpot(k => gen.zone[k] === 1 || gen.zone[k] === 0, rv + 45, 2, 'wolf');
-      pickSpot(k => H[k] > WL + 14, rv + 55, 2, 'troll', 2);
+      const LC = RG ? RG.lairs : { goblin: 3, wolf: 2, troll: 2 };
+      pickSpot(k => gen.zone[k] === 1 || (biome === 'swamp' && gen.zone[k] === 0), rv + 35, LC.goblin || 0, 'goblin');
+      pickSpot(k => gen.zone[k] === 1 || gen.zone[k] === 0, rv + 45, LC.wolf || 0, 'wolf');
+      pickSpot(k => H[k] > WL + 14, rv + 55, LC.troll || 0, 'troll', 2);
+      // Untote in verlassenen Dörfern und in der Pyramide (nachts)
+      for (const hm of HAMLETS) if (hm.ruined) lairs.push({ kind: 'skeleton', x: hm.x + 0.5, z: hm.z + 0.5, y: hm.y + 1 });
+      if (gen.pyramid) lairs.push({ kind: 'skeleton', x: gen.pyramid.x, z: gen.pyramid.z, y: gen.pyramid.y });
       const lr = gen.ent.regions.find(r => r.kind === 'lair');
       const ruin = gen.ent.pois.find(p => p.id === 'ruin' || p.id === 'ruins');
       if (ruin) lairs.push({ kind: 'skeleton', x: ruin.x, z: ruin.z, y: ruin.y });
-      if (lr) lairs.push({ kind: cfg.lair === 'trolls' ? 'trollking' : cfg.lair === 'wolves' ? 'wolf' : 'dragon', x: lr.x + 0.5, z: lr.z + 6.5, y: H[(lr.z + 6) * SX + lr.x] + 1, boss: true });
-      if (!lairs.some(l => l.kind === 'dragon')) pickSpot(k => H[k] > WL + 18, rv + 80, 1, 'dragon', 2);
-      if (!lairs.some(l => l.kind === 'trollking')) { const t = lairs.find(l => l.kind === 'troll'); if (t) t.kind = 'trollking'; }
+      if (lr) lairs.push({ kind: FT.lair === 'trolls' ? 'trollking' : FT.lair === 'wolves' ? 'wolf' : 'dragon', x: lr.x + 0.5, z: lr.z + 6.5, y: H[(lr.z + 6) * SX + lr.x] + 1, boss: true });
+      if (!RG && !lairs.some(l => l.kind === 'dragon')) pickSpot(k => H[k] > WL + 18, rv + 80, 1, 'dragon', 2);
+      if (!RG && !lairs.some(l => l.kind === 'trollking')) { const t = lairs.find(l => l.kind === 'troll'); if (t) t.kind = 'trollking'; }
     }
 
     // Startpunkt: auf der Südstraße, mit Blick aufs Dorf
@@ -1097,7 +1283,8 @@
     const spx = Math.round(sp[0]), spz = Math.round(sp[1]);
     gen.spawn = { x: spx + 0.5, y: H[spz * SX + spx] + 1, z: spz + 0.5, yaw: Math.atan2(V[0] - spx, V[1] - spz) };
     gen.village = { x: V[0] + 0.5, z: V[1] + 0.5, y: Hv + 1, r: rv };
-    gen.blds = blds; gen.mine = mine; gen.lake = { x: LK[0], z: LK[1], r: LR };
+    gen.blds = blds; gen.mine = mine; gen.mines = mines; gen.lake = FT.lake ? { x: LK[0], z: LK[1], r: LR } : null;
+    gen.region = RG; gen.lvl = lvl; gen.scale = scale;
     gen.roadsList = roads;
     gen.riverD = riverD;
     gen.ent.props.push(...kProps); gen.ent.chests.push(...kChests);
