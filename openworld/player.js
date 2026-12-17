@@ -10,6 +10,7 @@
     constructor(el) {
       this.el = el; this.keys = new Set(); this.dx = 0; this.dy = 0; this.wheel = 0; this.pressed = new Set();
       this.locked = false; this.drag = null; this.sens = 1; this.invertY = false;
+      this.mb = [false, false, false]; this.move = null; this.touchSprint = false;   // Maustasten gehalten, Joystick (Touch)
       this.onKey = e => {
         if (e.target && e.target.matches && e.target.matches('input, textarea')) return;
         const k = e.code;
@@ -22,11 +23,11 @@
         if (this.locked) { this.dx += e.movementX; this.dy += e.movementY; }
         else if (this.drag) { this.dx += e.clientX - this.drag.x; this.dy += e.clientY - this.drag.y; this.drag = { x: e.clientX, y: e.clientY }; }
       };
-      this.onDown = e => { if (e.button === 0) this.clicked = true; if (!this.locked && e.button === 2) this.drag = { x: e.clientX, y: e.clientY }; };
-      this.onUp = () => { this.drag = null; };
+      this.onDown = e => { if (e.pointerType === 'touch') return; if (e.button === 0) this.clicked = true; if (e.button < 3) this.mb[e.button] = true; if (!this.locked && e.button === 2) this.drag = { x: e.clientX, y: e.clientY }; };
+      this.onUp = e => { this.drag = null; if (e && e.button < 3) this.mb[e.button] = false; };
       this.onWheel = e => { this.wheel += e.deltaY; e.preventDefault(); };
       this.onLock = () => { this.locked = document.pointerLockElement === el; };
-      this.onBlur = () => { this.keys.clear(); };
+      this.onBlur = () => { this.keys.clear(); this.mb.fill(false); };
       window.addEventListener('keydown', this.onKey, true);
       window.addEventListener('keyup', this.onKey, true);
       window.addEventListener('mousemove', this.onMove);
@@ -94,24 +95,29 @@
 
     update(dt, input, camYaw, ui) {
       const W = this.world;
+      // steckt die Figur in einem Block fest (alter Spielstand, Ladefehler)? Dann zur nächsten freien Stelle
+      if (this.collides(this.pos.x, this.pos.y, this.pos.z)) this.unstick();
       let f = 0, r = 0;
       if (!this.frozen) {
         if (input.down('KeyW', 'ArrowUp')) f += 1;
         if (input.down('KeyS', 'ArrowDown')) f -= 1;
         if (input.down('KeyD')) r += 1;
         if (input.down('KeyA')) r -= 1;
+        if (input.move) { r += input.move.x; f -= input.move.y; }
       }
       const fx = -Math.sin(camYaw), fz = -Math.cos(camYaw), rx = Math.cos(camYaw), rz = -Math.sin(camYaw);
       let mx = fx * f + rx * r, mz = fz * f + rz * r;
       const ml = Math.hypot(mx, mz);
       if (ml > 0) { mx /= ml; mz /= ml; }
+      // Joystick: wenig auslenken = langsam gehen
+      const analog = input.move && !this.frozen ? Math.max(0.3, Math.min(1, input.move.m * 1.25)) : 1;
       // Wasser?
       const feetBlock = W.get(Math.floor(this.pos.x), Math.floor(this.pos.y + 0.5), Math.floor(this.pos.z));
       const wasSwim = this.swim;
       this.swim = feetBlock === OW.B.WATER && W.get(Math.floor(this.pos.x), Math.floor(this.pos.y + 0.1), Math.floor(this.pos.z)) === OW.B.WATER;
       if (this.swim && !wasSwim) this.events.push('splash');
-      this.sprint = !this.frozen && input.down('ShiftLeft', 'ShiftRight') && ml > 0 && !this.swim;
-      const maxV = (this.swim ? 2.6 : this.sprint ? 7.6 : 4.4) * (this.speedMul || 1);
+      this.sprint = !this.frozen && (input.down('ShiftLeft', 'ShiftRight') || input.touchSprint) && ml > 0 && !this.swim;
+      const maxV = (this.swim ? 2.6 : this.sprint ? 7.6 : 4.4 * analog) * (this.speedMul || 1);
       const acc = this.grounded || this.swim ? 16 : 5;
       const k = 1 - Math.exp(-acc * dt);
       this.vel.x += (mx * maxV - this.vel.x) * k;
@@ -195,6 +201,15 @@
         const g0 = W.ground(this.pos.x, this.pos.z, this.pos.y + 0.2), g = W.visualY(this.pos.x, g0, this.pos.z);
         fig.blob.position.y = (g - this.pos.y) - this.stepOffset - this.groundOff + 0.03;
         fig.blob.visible = this.pos.y - g < 6;
+      }
+    }
+    unstick() {
+      const p = this.pos;
+      for (let dy = 1; dy <= 4; dy++) if (!this.collides(p.x, Math.floor(p.y) + dy, p.z) && this.collides(p.x, Math.floor(p.y) + dy - 0.05, p.z)) { p.y = Math.floor(p.y) + dy; this.vel.set(0, 0, 0); return; }
+      for (let r = 1; r <= 8; r++) for (let a = 0; a < 16; a++) {
+        const x = Math.floor(p.x + Math.cos(a / 16 * Math.PI * 2) * r) + 0.5, z = Math.floor(p.z + Math.sin(a / 16 * Math.PI * 2) * r) + 0.5;
+        const y = this.world.ground(x, z, p.y + 3);
+        if (Math.abs(y - p.y) < 4 && !this.collides(x, y, z)) { p.set(x, y, z); this.vel.set(0, 0, 0); return; }
       }
     }
     get visualPos() { return new THREE.Vector3(this.pos.x, this.pos.y + this.stepOffset + (this.groundOff || 0), this.pos.z); }

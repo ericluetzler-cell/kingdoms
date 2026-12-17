@@ -25,7 +25,7 @@
         </div>
         <div class="ow-dialog" hidden><div class="ow-dlg-name"><b></b><small></small></div><p></p><div class="ow-dlg-opts"></div><div class="ow-dlg-more">E ▸</div></div>
         <div class="ow-panel ow-inv" hidden></div>
-        <div class="ow-panel ow-map" hidden><div class="ow-map-head"><b></b><small>M oder Esc zum Schließen</small></div><div class="ow-map-wrap"><canvas width="640" height="640"></canvas></div><div class="ow-map-legend"></div></div>
+        <div class="ow-panel ow-map" hidden><div class="ow-map-head"><b></b><small>M oder Esc zum Schließen</small><button class="ow-x" data-ow="close">✕</button></div><div class="ow-map-wrap"><canvas width="640" height="640"></canvas></div><div class="ow-map-legend"></div></div>
         <div class="ow-panel ow-menu" hidden></div>
         <div class="ow-start" hidden></div>
         <div class="ow-load"><div class="ow-load-box"><div class="ow-load-crest">🌍</div><h1>Open World</h1><h2></h2><div class="ow-bar"><i></i></div><p class="ow-load-t">Lade…</p><p class="ow-tip"></p></div></div>
@@ -62,7 +62,14 @@
       this.start.hidden = false;
       this.start.innerHTML = `<div class="ow-start-box">
         <h1>${esc(this.g.gen.names.village)}</h1><p>${esc(this.g.subtitle)}</p>
-        <div class="ow-ctrls">
+        ${this.g.touch && this.g.touch.active ? `<div class="ow-ctrls">
+          <div><kbd>🕹️</kbd><span>Linke Seite: Daumen aufsetzen und laufen (weit ziehen = rennen)</span></div>
+          <div><kbd>👆</kbd><span>Rechte Seite: wischen dreht die Kamera</span></div>
+          <div><kbd>🤏</kbd><span>Zwei Finger: zoomen</span></div>
+          <div><kbd>✋</kbd><span>Sprechen, nehmen, öffnen</span></div>
+          <div><kbd>⤒</kbd><span>Springen</span></div>
+          <div><kbd>☰</kbd><span>Menü – dort kannst du die Tasten verschieben</span></div>
+        </div>` : `<div class="ow-ctrls">
           <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>Laufen</span></div>
           <div><kbd>Maus</kbd><span>Kamera drehen</span></div>
           <div><kbd>Shift</kbd><span>Sprinten</span></div>
@@ -71,16 +78,16 @@
           <div><kbd>Rad</kbd><span>Zoomen</span></div>
           <div><kbd>Tab</kbd><span>Inventar</span></div>
           <div><kbd>M</kbd><span>Karte</span></div>
-        </div>
+        </div>`}
         <button class="ow-btn primary" data-ow="play">${first ? 'Losspielen' : 'Weiterspielen'}</button>
-        <small>Klicke, um die Maus zu fangen. Esc gibt sie wieder frei.</small></div>`;
+        <small>${this.g.touch && this.g.touch.active ? 'Am besten im Querformat spielen.' : 'Klicke, um die Maus zu fangen. Esc gibt sie wieder frei.'}</small></div>`;
     }
     hideStart() { this.start.hidden = true; }
 
     // ---------- Klicks ----------
     onClick(e) {
       const b = e.target.closest('[data-ow]');
-      if (!b) { if (e.target === this.g.canvas && !this.anyOpen()) this.g.resume(); return; }
+      if (!b) { if (e.target.closest('.ow-dialog')) { this.dlgNext(); return; } if (e.target === this.g.canvas && !this.anyOpen()) this.g.resume(); return; }
       const a = b.dataset.ow;
       e.stopPropagation();
       this.g.sound.play('click');
@@ -95,6 +102,7 @@
       else if (a === 'map') { this.g.togglePanel('map'); }
       else if (a === 'use') { this.g.useItem(b.dataset.id); this.renderInventory(); }
       else if (a === 'close') { this.g.closePanels(); }
+      else if (a === 'tedit') { this.g.touch.edit(true); }
       else if (a === 'reset') { if (confirm('Fortschritt in dieser Welt löschen und neu beginnen?')) this.g.resetSave(); }
     }
     anyOpen() { return !this.dlg.hidden || !this.inv.hidden || !this.map.hidden || !this.menu.hidden || !this.start.hidden; }
@@ -178,7 +186,7 @@
       const opts = last ? (s.d.options || []) : [];
       this.dlg.querySelector('.ow-dlg-opts').innerHTML = opts.map((o, i) => `<button class="ow-btn${i ? '' : ' primary'}" data-ow="opt" data-i="${i}"><kbd>${i + 1}</kbd> ${esc(o.label)}</button>`).join('');
       const more = this.dlg.querySelector('.ow-dlg-more');
-      more.hidden = !!opts.length; more.textContent = last ? 'E  Schließen' : 'E  Weiter ▸';
+      more.hidden = !!opts.length; const tch = this.g.touch && this.g.touch.active; more.textContent = (tch ? 'Tippen: ' : 'E  ') + (last ? 'Schließen' : 'Weiter ▸');
     }
     dlgNext() {
       const s = this.dlgState;
@@ -318,14 +326,15 @@
     // ---------- Pausenmenü ----------
     renderMenu() {
       const g = this.g, q = g.prefs.quality, sens = g.input.sens;
-      this.menu.innerHTML = `<div class="ow-p-head"><b>Pause</b></div>
+      this.menu.innerHTML = `<div class="ow-p-head"><b>Pause</b><button class="ow-x" data-ow="resume">✕</button></div>
         <div class="ow-menu-body">
           <button class="ow-btn primary" data-ow="resume">Weiterspielen</button>
           <button class="ow-btn" data-ow="inv">Inventar & Aufgaben</button>
           <button class="ow-btn" data-ow="map">Karte</button>
           <h4>Grafik</h4>
           <div class="ow-seg">${[['low', 'Niedrig'], ['mid', 'Mittel'], ['high', 'Hoch']].map(([v, l]) => `<button class="${q === v ? 'on' : ''}" data-ow="q" data-v="${v}">${l}</button>`).join('')}</div>
-          <h4>Maus</h4>
+          ${g.touch && g.touch.active ? '<button class="ow-btn" data-ow="tedit">📱 Touch-Tasten verschieben</button>' : ''}
+          <h4>${g.touch && g.touch.active ? 'Kamera' : 'Maus'}</h4>
           <div class="ow-seg">${[[0.6, 'Langsam'], [1, 'Normal'], [1.5, 'Schnell']].map(([v, l]) => `<button class="${Math.abs(sens - v) < 0.01 ? 'on' : ''}" data-ow="sens" data-v="${v}">${l}</button>`).join('')}</div>
           <h4>Ton</h4>
           <div class="ow-seg"><button class="${g.sound.on ? 'on' : ''}" data-ow="sfx">${g.sound.on ? '🔊 Geräusche an' : '🔈 Geräusche aus'}</button><button class="${window.Sound && Sound.music ? 'on' : ''}" data-ow="music">${window.Sound && Sound.music ? '🎵 Musik an' : '🎵 Musik aus'}</button></div>

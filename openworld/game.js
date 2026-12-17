@@ -5,11 +5,13 @@
   'use strict';
 
   const QUALITY = {
-    low: { name: 'low', shadows: 0, lights: 4, viewDist: 95, plantDist: 48, particles: false, pixel: 0.85, aa: false },
+    low: { name: 'low', shadows: 0, lights: 4, viewDist: 95, plantDist: 48, particles: false, pixel: 1, aa: false },
     mid: { name: 'mid', shadows: 1024, lights: 6, viewDist: 135, plantDist: 72, particles: true, pixel: 1.25, aa: true },
     high: { name: 'high', shadows: 2048, lights: 8, viewDist: 185, plantDist: 105, particles: true, pixel: 2, aa: true },
   };
-  const PREFS_KEY = 'kingdoms-ow-prefs';
+  const PREFS_KEY = 'kingdoms-ow-prefs', BOOT_KEY = 'kingdoms-ow-boot';
+  // Ist das Laden beim letzten Mal abgestürzt (Handy ohne Speicher)? Dann startet die Welt im sicheren Grafikmodus.
+  const SAFE = { shadows: 0, lights: 3, viewDist: 72, plantDist: 34, particles: false, pixel: 0.75, aa: false, plain: true };
   const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* voll oder gesperrt */ } }, del(k) { try { localStorage.removeItem(k); } catch (e) { /* egal */ } } };
   const LABEL = { herb: 'Mondkraut pflücken', mushroom: 'Pilze sammeln', berry: 'Beeren pflücken', ore: 'Erz abbauen' };
 
@@ -24,9 +26,11 @@
       this.target = null; this.lastLoc = ''; this.locT = 0; this.bannerShown = {};
       this.fogN = 64; this.fog = new Uint8Array(this.fogN * this.fogN);
       this.bits = [];
-      this.fps = { n: 0, t: 0, v: 60, low: 0 };
+      this.fps = { n: 0, t: 0, v: 60, low: 0 }; this.frames = 0;
     }
     savePrefs() { store.set(PREFS_KEY, JSON.stringify(this.prefs)); }
+    // im Hochformat (Handy) etwas weiter schauen, sonst sieht man links und rechts kaum etwas
+    fov() { const a = window.innerWidth / window.innerHeight; return a >= 1.2 ? 40 : Math.min(62, 2 * Math.atan(Math.tan(24 * Math.PI / 180) / a) * 180 / Math.PI); }
 
     async start() {
       const root = this.root = document.createElement('div');
@@ -37,10 +41,13 @@
       this.sound = new OW.SoundFX();
       const saved = JSON.parse(store.get(this.saveKey) || 'null');
       this.saved = saved;
+      this.safe = !!store.get(BOOT_KEY) || /[?&]safe\b/.test(location.search);
+      store.set(BOOT_KEY, String(Date.now()));
       try {
         await this.build(saved);
       } catch (e) {
         console.error(e);
+        store.del(BOOT_KEY);
         this.ui.loadError('Die Welt konnte nicht geladen werden: ' + (e && e.message || e));
         return;
       }
@@ -59,7 +66,7 @@
       // 2. Grafik vorbereiten
       this.ui.loading(0.54, 'Texturen werden gemalt…');
       await new Promise(r => setTimeout(r, 0));
-      const q = this.q = Object.assign({}, QUALITY[this.prefs.quality] || QUALITY.mid);
+      const q = this.q = Object.assign({}, QUALITY[this.prefs.quality] || QUALITY.mid, this.safe ? SAFE : null);
       const tex = this.tex = OW.Textures.build({ realmColor: this.cfg.realmColor });
       OW.Mesher.init(tex);
       const world = this.world = new OW.World(gen);
@@ -68,16 +75,27 @@
       if (saved && saved.blocks) { for (const [x, y, z, id] of saved.blocks) world.set(x, y, z, id); world.dirty.clear(); }
       this.changes = new Map((saved && saved.blocks || []).map(b => [b[0] + ',' + b[1] + ',' + b[2], b]));
 
-      const R = this.renderer = new THREE.WebGLRenderer({ antialias: q.aa, powerPreference: 'high-performance' });
+      let R;
+      try { R = this.renderer = new THREE.WebGLRenderer({ antialias: q.aa, powerPreference: 'high-performance' }); }
+      catch (e) { throw new Error('3D-Grafik (WebGL 2) ist auf diesem Gerät nicht verfügbar. Bitte Browser oder System aktualisieren.'); }
       R.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pixel));
       R.setSize(window.innerWidth, window.innerHeight);
       R.outputColorSpace = THREE.SRGBColorSpace;
       R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.05;
       R.shadowMap.enabled = q.shadows > 0; R.shadowMap.type = THREE.PCFSoftShadowMap;
       this.canvas = R.domElement; this.canvas.className = 'ow-canvas';
+      // Gerät hat die Grafik zurückgesetzt (zu wenig Speicher, App gewechselt): sauber neu laden statt schwarzem Bild
+      this.canvas.addEventListener('webglcontextlost', e => {
+        e.preventDefault();
+        if (!this.running) return;
+        this.save();
+        this.ui.toast('⚠️ Das Gerät hat die 3D-Grafik zurückgesetzt. Die Welt wird neu geladen…');
+        this.lostCtx = true;
+        setTimeout(() => this.quit(true), 1500);
+      });
       this.root.insertBefore(this.canvas, this.root.firstChild);
       const scene = this.scene = new THREE.Scene();
-      const cam = this.camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.3, 700);
+      const cam = this.camera = new THREE.PerspectiveCamera(this.fov(), window.innerWidth / window.innerHeight, 0.3, 700);
 
       // 3. Dinge, dann Chunks
       this.things = new OW.Things(world, gen, scene, tex, this.cfg.realmColor);
@@ -107,6 +125,7 @@
       if (saved && saved.cam) Object.assign(this.camRig, saved.cam);
       this.input = new OW.Input(this.canvas);
       this.input.sens = this.prefs.sens || 1;
+      this.touch = new OW.Touch(this, this.root);
       this.story = new OW.Story(this, saved && saved.story);
       this.story.check();
       // Truhen und Requisiten, die schon geleert sind
@@ -118,7 +137,7 @@
       this.ui.buildMapImage();
       this.ui.setGold(this.inv.gold);
       this.ui.renderQuests();
-      this.onResize = () => { const w = window.innerWidth, h = window.innerHeight; R.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); this.sizeRT(); };
+      this.onResize = () => { const w = window.innerWidth, h = window.innerHeight; R.setSize(w, h); cam.aspect = w / h; cam.fov = this.fov(); cam.updateProjectionMatrix(); this.sizeRT(); };
       window.addEventListener('resize', this.onResize);
       this.onLock = () => {
         if (!this.running) return;
@@ -152,6 +171,7 @@
 
     // ---------- Pausen, Panels ----------
     resume() {
+      if (this.touch && !this.ui.start.hidden) this.touch.fullscreen();
       this.ui.hideStart();
       this.closePanels(true);
       this.paused = false;
@@ -190,11 +210,14 @@
       if (!ui.dlgState && I.hit('Escape')) { if (this.panel) this.resume(); else if (!ui.dlgState && !this.paused && !document.pointerLockElement) this.openPanel('menu'); }
       if (I.hit('Tab') || I.hit('KeyI')) { if (!ui.dlgState && ui.start.hidden) this.togglePanel('inv'); }
       if (I.hit('KeyM')) { if (!ui.dlgState && ui.start.hidden) this.togglePanel('map'); }
+      // 40 Bilder sicher gezeichnet → Absturz-Merker löschen
+      if (!this.bootOk && ++this.frames > 40) { this.bootOk = true; store.del(BOOT_KEY); if (this.safe) setTimeout(() => ui.toast('🛟 Sicherer Grafikmodus: weniger Details, weil das Laden zuletzt abgebrochen ist. Im Menü kannst du die Grafik wieder erhöhen.'), 1500); }
+      if (this.touch) this.touch.update({ play: !this.paused, dialog: !!ui.dlgState, combat: !!this.combat, weapon: this.combat ? this.combat.weaponKind() : 'melee', target: !!this.target, army: !!(this.war && this.war.army.length) });
       if (this.paused) { I.endFrame(); this.render(); return; }
       this.t += dt;
       // FPS-Messung (bei Ruckeln Tipp geben)
       const F = this.fps; F.n++; F.t += dt;
-      if (F.t > 1) { F.v = F.n / F.t; F.n = 0; F.t = 0; F.low = F.v < 28 ? F.low + 1 : 0; if (F.low === 6 && this.prefs.quality !== 'low') ui.toast('🐢 Ruckelt es? Im Menü (Esc) kannst du die Grafik auf „Niedrig“ stellen.'); }
+      if (F.t > 1) { F.v = F.n / F.t; F.n = 0; F.t = 0; F.low = F.v < 28 ? F.low + 1 : 0; this.autoQuality(F); }
 
       // Gespräch
       const P = this.player;
@@ -262,6 +285,15 @@
       this.render();
     }
 
+    // ruckelt es länger, wird die Grafik von selbst eine Stufe leichter, danach die Auflösung
+    autoQuality(F) {
+      if (F.low < 5) return;
+      F.low = 0;
+      const order = ['high', 'mid', 'low'], i = order.indexOf(this.prefs.quality);
+      if (i >= 0 && i < 2) { this.setQuality(order[i + 1]); this.ui.toast('🐢 Grafik automatisch auf „' + { mid: 'Mittel', low: 'Niedrig' }[order[i + 1]] + '“ gesenkt, damit es flüssig läuft.'); return; }
+      const R = this.renderer, pr = R.getPixelRatio();
+      if (pr > 0.62) { R.setPixelRatio(Math.max(0.6, pr * 0.85)); this.sizeRT(); }
+    }
     occluded(p) {
       const W = this.world, c = this.camera.position, B = OW.BL;
       for (const dy of [0.3, 1.0, 1.7]) {
@@ -286,10 +318,24 @@
       if (this.rt) { this.rt.depthTexture.dispose(); this.rt.dispose(); }
       const size = R.getDrawingBufferSize(new T.Vector2());
       const ext = R.extensions;
-      const hdr = ext.has('EXT_color_buffer_float') || ext.has('EXT_color_buffer_half_float');
-      const rt = this.rt = new T.WebGLRenderTarget(size.x, size.y, { type: hdr ? T.HalfFloatType : T.UnsignedByteType, samples: this.q.aa ? 4 : 0 });
-      rt.depthTexture = new T.DepthTexture(size.x, size.y);
-      rt.depthTexture.type = T.UnsignedIntType;
+      this.rt = null;
+      if (this.q.plain) return;     // sicherer Modus: ohne Umriss-Durchgang
+      // Handys: 8-Bit-Puffer (manche Grafikchips können keine Halbfloat-Ziele), sonst HDR
+      const hdr = this.q.name !== 'low' && (ext.has('EXT_color_buffer_float') || ext.has('EXT_color_buffer_half_float'));
+      const tryRT = (type, samples) => {
+        const t = new T.WebGLRenderTarget(size.x, size.y, { type, samples });
+        t.depthTexture = new T.DepthTexture(size.x, size.y);
+        t.depthTexture.type = T.UnsignedIntType;
+        // prüfen, ob das Gerät in dieses Ziel zeichnen kann
+        R.setRenderTarget(t);
+        const gl = R.getContext(), ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+        R.setRenderTarget(null);
+        if (ok) return t;
+        t.depthTexture.dispose(); t.dispose();
+        return null;
+      };
+      const rt = this.rt = (hdr && tryRT(T.HalfFloatType, this.q.aa ? 4 : 0)) || tryRT(T.UnsignedByteType, this.q.aa ? 4 : 0) || tryRT(T.UnsignedByteType, 0);
+      if (!rt) { console.warn('[Open World] Umriss-Durchgang nicht möglich, zeichne direkt'); return; }
       if (!this.post) {
         const mat = new T.ShaderMaterial({
           uniforms: {
@@ -344,7 +390,7 @@
     }
     render() {
       const R = this.renderer, cam = this.camera, scene = this.scene;
-      if (!this.rt) { R.render(scene, cam); return; }
+      if (!this.rt) { cam.layers.enableAll(); R.render(scene, cam); cam.layers.set(0); return; }
       const U = this.post.mat.uniforms;
       U.uNear.value = cam.near; U.uFar.value = cam.far;
       if (scene.fog) U.uFog.value.set(scene.fog.near * 0.85, scene.fog.far * 0.9);
@@ -604,7 +650,7 @@
     setQuality(name) {
       const q = QUALITY[name]; if (!q) return;
       this.prefs.quality = name; this.savePrefs();
-      Object.assign(this.q, q);
+      Object.assign(this.q, q, { plain: false });
       const R = this.renderer;
       R.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pixel));
       const sun = this.sky.sun;
@@ -630,6 +676,8 @@
       cancelAnimationFrame(this.raf);
       try {
         this.input && this.input.dispose();
+        this.touch && this.touch.dispose();
+        if (!this.lostCtx) store.del(BOOT_KEY);
         document.removeEventListener('pointerlockchange', this.onLock);
         document.removeEventListener('visibilitychange', this.onVis);
         window.removeEventListener('resize', this.onResize);

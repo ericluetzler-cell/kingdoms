@@ -24,7 +24,7 @@
     return { ...B, icon: b === 'fort' ? '#castle' : '#b-' + b, where: B.coast ? 'an der Küste' : B.on.length >= 5 ? 'überall' : B.on.map(t => K.TERRAIN[t].name).join(', ') + (B.ore ? ' oder ⛏️ Erz' : '') };
   }
   const newSeed = () => (Math.random() * 2 ** 32) >>> 0;
-  const APP_VERSION = '40';
+  const APP_VERSION = '41';
   const NET_V = 5;
   // nur zum Testen: mit ?debug in der Adresse ist der Spielzustand in der Konsole erreichbar
   const DEBUG = new URLSearchParams(location.search).has('debug');
@@ -3464,6 +3464,12 @@
   // ---------- Was ist neu? ----------
   // Nach jedem Update erscheint einmal ein Fenster mit den Neuigkeiten (neueste zuerst).
   const CHANGELOG = [
+    { v: '41', title: 'Open World auf Handy und Tablet', items: [
+      '📱 Die 3D-Welt läuft jetzt auch auf Handy und iPad – komplett mit dem Daumen: links den Joystick, rechts wischen für die Kamera, mit zwei Fingern zoomen. Alles gleichzeitig.',
+      '🕹️ Große Tasten für Springen, Nehmen und Sprechen, Sprinten (oder den Joystick weit ziehen), Menü, Inventar und Karte. Im Menü kannst du alle Tasten verschieben und größer oder kleiner machen.',
+      '🛟 Bricht das Laden auf einem schwächeren Gerät ab, startet die Welt beim nächsten Mal im sicheren Grafikmodus. Ruckelt es, wird die Grafik von selbst leichter.',
+      '🔧 Statt eines leeren Bildschirms gibt es jetzt eine klare Meldung, falls ein Gerät keine 3D-Grafik kann. Zoomen und Scrollen des Browsers stören im Spiel nicht mehr.',
+    ] },
     { v: '40', title: 'Open World: dein Reich in 3D', items: [
       '🌍 Neu im Hauptmenü: „Open World“. Lauf in 3D durch dein Reich – mit Dörfern und ihren Bewohnern, einer Burg, Wäldern, Flüssen, einem See, einer alten Mine und Aufgaben.',
       '🗺️ Auf der Strategiekarte kannst du jede Provinz mit „🌍 In 3D erkunden“ betreten. Die Partie läuft dabei einfach weiter.',

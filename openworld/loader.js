@@ -8,7 +8,7 @@
   const me = document.currentScript;
   const V = (me && /[?&]v=([^&]+)/.exec(me.src) || [])[1] || '1';
   const BASE = me ? me.src.replace(/loader\.js.*$/, '') : 'openworld/';
-  const FILES = ['noise', 'blocks', 'textures', 'mesher', 'world', 'structures', 'worldgen', 'sky', 'character', 'player', 'npc', 'entities', 'trees', 'quests', 'ui', 'sound', 'game'];
+  const FILES = ['noise', 'blocks', 'textures', 'mesher', 'world', 'structures', 'worldgen', 'sky', 'character', 'player', 'npc', 'entities', 'trees', 'quests', 'ui', 'sound', 'touch', 'game'];
   const THREE_URLS = ['https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js', 'https://unpkg.com/three@0.170.0/build/three.module.min.js'];
   const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* egal */ } } };
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -28,6 +28,8 @@
     if (loading) return loading;
     loading = (async () => {
       css();
+      // Kann das Gerät überhaupt WebGL 2? (ältere iPhones/iPads vor iOS 15 nicht)
+      try { const c = document.createElement('canvas'); if (!c.getContext('webgl2')) throw 0; } catch (e) { throw new Error('Dein Browser kann keine 3D-Grafik (WebGL 2). Bitte iOS/Android und den Browser aktualisieren – ab iOS 15 bzw. aktuellem Chrome klappt es.'); }
       if (!window.THREE) {
         let err = null;
         for (const u of THREE_URLS) { try { const m = await import(u); window.THREE = m; break; } catch (e) { err = e; } }
@@ -86,9 +88,13 @@
     try {
       await load(p => { if (bar) bar.style.width = Math.round(p * 100) + '%'; });
     } catch (e) {
+      // Fehler stehen lassen, bis man ihn gelesen hat
       boot.querySelector('span').textContent = '⚠️ ' + e.message;
-      setTimeout(() => { boot.remove(); }, 3500);
-      o.onExit && o.onExit();
+      boot.querySelector('span').style.cssText = 'max-width:86vw;text-align:center;font:15px/1.4 sans-serif';
+      const back = document.createElement('button'); back.textContent = 'Zurück'; back.className = 'primary';
+      back.style.cssText = 'margin-top:14px;padding:8px 22px;font-size:16px';
+      back.onclick = () => { boot.remove(); o.onExit && o.onExit(); };
+      boot.querySelector('div').appendChild(back);
       return;
     }
     for (const e of hidden) e.style.setProperty('display', 'none', 'important');
@@ -139,7 +145,7 @@
             <p class="pv-desc">Erkunde dein Reich in <b>echtem 3D</b>: ein lebendiges Dorf mit Gasthaus, Schmiede und Markt, eine Burg mit Thronsaal, Wälder, Flüsse, einen See mit Schatzinsel, eine alte Mine und verborgene Orte. Sprich mit den Bewohnern, hilf ihnen bei ihren Aufgaben und sammle, was das Land hergibt.</p>
             <div class="ow-pv-keys"><span><kbd>WASD</kbd> Laufen</span><span><kbd>Maus</kbd> Kamera</span><span><kbd>Shift</kbd> Sprint</span><span><kbd>Leertaste</kbd> Springen</span><span><kbd>E</kbd> Interagieren</span><span><kbd>Esc</kbd> Menü</span></div>
             <p class="hint">Tipp: Im Spiel kannst du jede Provinz anklicken und mit „🌍 In 3D erkunden“ genau diese Provinz betreten.</p>
-            ${matchMedia('(pointer: coarse)').matches ? '<p class="hint">⌨️ Dieser Modus braucht Tastatur und Maus.</p>' : ''}
+            ${matchMedia('(pointer: coarse)').matches ? '<p class="hint">📱 Auf Handy und Tablet steuerst du mit dem Daumen: links laufen, rechts wischen für die Kamera. Am besten im Querformat.</p>' : ''}
           </div>
         </div>
         <div class="pfoot"><button class="primary big" data-ow-act="go">🌍 Welt betreten</button></div>`;
