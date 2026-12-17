@@ -7,7 +7,7 @@
 (function (OW) {
   'use strict';
   const R = Math.random;
-  const FACE = [[0, -1], [1, 0], [0, 2], [-1, 0]].map(([x, z]) => [x, Math.sign(z)]);
+  const FACE = [[0, -1], [1, 0], [0, 1], [-1, 0]];
   const T = OW.ENEMY_TYPES;
   const K = { team: 'kingdom', female: false, voice: 'shout' };
 
@@ -84,7 +84,7 @@
     garrison(ks) {
       const k = ks.k, c = k.castle, F = FACE[k.dir], out = Math.atan2(F[0], F[1]);
       const list = this.posts(ks).slice(0, Math.max(0, Math.min(MAX_STR, Math.floor(ks.strength))));
-      const throne = { x: c.throne.x, z: c.throne.z, yaw: out };
+      const throne = { x: c.throne.x, z: c.throne.z, yaw: out, sit: true };
       if (ks.state === 'conquered') list.unshift({ type: 'k_vogt', post: throne });
       else if (ks.kingAlive) list.unshift({ type: k.female ? 'k_queen' : 'k_king', post: throne });
       return list;
@@ -132,7 +132,9 @@
     }
     died(e, src) {
       const ks = e.group.kingdom;
-      if (e.T.boss) { ks.kingAlive = false; if (ks.state !== 'conquered') this.conquer(ks); return; }
+      // Nur wer den Herrscher selbst (oder mit seinen Truppen) besiegt, erobert die Burg. Fällt er durch Drachen oder Banditen,
+      // folgt ein Erbe auf den Thron, sobald die Garnison das nächste Mal aufzieht.
+      if (e.T.boss) { if (ks.state !== 'conquered' && src && (src.isPlayer || src.team === 'player')) this.conquer(ks); return; }
       if (e.type === 'k_vogt') return;
       if (!e.reinf) ks.strength = Math.max(0, ks.strength - 1);
     }

@@ -41,7 +41,7 @@
     down(...codes) { return codes.some(c => this.keys.has(c)); }
     hit(code) { if (this.pressed.has(code)) { this.pressed.delete(code); return true; } return false; }
     endFrame() { this.dx = 0; this.dy = 0; this.wheel = 0; this.pressed.clear(); }
-    lock() { if (!this.locked && this.el.requestPointerLock) { try { const p = this.el.requestPointerLock({ unadjustedMovement: true }); if (p && p.catch) p.catch(() => { try { this.el.requestPointerLock(); } catch (e) { /* egal */ } }); } catch (e) { /* egal */ } } }
+    lock() { if (!this.locked && this.el.requestPointerLock) { try { const p = this.el.requestPointerLock({ unadjustedMovement: true }); if (p && p.catch) p.catch(() => { try { const q = this.el.requestPointerLock(); if (q && q.catch) q.catch(() => {}); } catch (e) { /* egal */ } }); } catch (e) { /* egal */ } } }
     unlock() { if (document.pointerLockElement) document.exitPointerLock(); }
     dispose() {
       window.removeEventListener('keydown', this.onKey, true);

@@ -153,7 +153,7 @@
     flatten(farmC[0], farmC[1], 24, 40, Hv - 0.4, 0.9);
     flatten(C[0], C[1], 23, 44, Hc);
     flatten(M[0], M[1] + 9, 7, 16, Hv + 2, 0.8);
-    for (const k of kingdoms) { const F = DIRS0[k.dir]; flatten(k.cx + F[0] * 9, k.cz + F[1] * 9, 27, 44, Hv + 2); }
+    for (const k of kingdoms) { const F = DIRS0[k.dir]; flatten(k.cx + F[0] * 9, k.cz + F[1] * 9, 27, 44, Hv + 2); flatten(k.cx + F[0] * 36, k.cz + F[1] * 36, 16, 30, Hv + 2, 0.85); }
 
     // See, Insel, Becken am Wasserfall
     const lakeD = new Float32Array(N).fill(1e9);
@@ -644,11 +644,16 @@
       // Häuser beidseits der Straße vor dem Tor
       k.houses = [];
       const g0 = rec.gate;
-      for (const [t, side] of [[9, 1], [9, -1], [19, 1], [19, -1], [29, 1]]) {
-        const hx = Math.round(g0.x + F[0] * t + pr[0] * side * 8.5), hz = Math.round(g0.z + F[1] * t + pr[1] * side * 8.5);
-        const face = toward([hx, hz], [Math.round(g0.x + F[0] * t), Math.round(g0.z + F[1] * t)]);
-        const h = S.house(gen, hx, hz, face, { roof: KS.roof, wall: KS.wall, name: 'Haus in ' + k.name, chimney: true }) ||
-          S.house(gen, hx + F[0] * 3, hz + F[1] * 3, face, { roof: KS.roof, wall: KS.wall, name: 'Haus in ' + k.name, chimney: true });
+      // bis zu fünf Häuser; je Platz mehrere Versuche (weiter weg von der Straße, etwas vor oder zurück)
+      for (const [t, side] of [[9, 1], [9, -1], [19, 1], [19, -1], [29, 1], [29, -1], [37, 1], [37, -1]]) {
+        if (k.houses.length >= 5) break;
+        let h = null;
+        for (const [lat, fw] of [[8.5, 0], [8.5, 3], [11, 0], [8.5, -3], [11, 3], [13, 0]]) {
+          const hx = Math.round(g0.x + F[0] * (t + fw) + pr[0] * side * lat), hz = Math.round(g0.z + F[1] * (t + fw) + pr[1] * side * lat);
+          const face = toward([hx, hz], [Math.round(g0.x + F[0] * (t + fw)), Math.round(g0.z + F[1] * (t + fw))]);
+          h = S.house(gen, hx, hz, face, { roof: KS.roof, wall: KS.wall, name: 'Haus in ' + k.name, chimney: true });
+          if (h) break;
+        }
         if (h) { h.kingdom = k.id; k.houses.push(h); }
       }
       k.square = { x: g0.x + F[0] * 14, z: g0.z + F[1] * 14 };

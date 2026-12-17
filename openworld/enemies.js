@@ -997,7 +997,9 @@
     died(e, src) {
       const C = this.C, g = this.g;
       this.kills++;
-      if (e.T && e.T.loot) C.loot(e, e.T.loot);
+      // Beute: eigene Soldaten lassen nichts fallen, Burgsoldaten nur, wenn Ihr (oder Eure Truppen) sie besiegt habt
+      const byUs = src && (src.isPlayer || src.team === 'player');
+      if (e.T && e.T.loot && e.team !== 'player' && (!(e.group && e.group.kingdom) || byUs)) C.loot(e, e.T.loot);
       if (e.group && e.group.kingdom && g.kingdoms) { g.kingdoms.died(e, src); g.changed(); return; }
       if (e === this.dragon) {
         C.loot(e, { gold: [200, 300], items: [['scale', 1, 5], ['w_greatsword', 1], ['a_plate', 1], ['potion', 1, 3], ['trophy', 1]] });

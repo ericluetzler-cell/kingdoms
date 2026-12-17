@@ -9,6 +9,10 @@
     mid: { name: 'mid', shadows: 1024, lights: 6, viewDist: 135, plantDist: 72, particles: true, pixel: 1.25, aa: true },
     high: { name: 'high', shadows: 2048, lights: 8, viewDist: 185, plantDist: 105, particles: true, pixel: 2, aa: true },
   };
+  // Truhen und sammelbare Dinge werden im Spielstand nach ihrem Ort gemerkt
+  const chestKey = c => Math.round(c.x * 2) + ',' + Math.round(c.z * 2);
+  const propKey = p => p.type + '@' + Math.round(p.x * 2) + ',' + Math.round(p.z * 2);
+  const COLLECT = new Set(['log', 'woodpile', 'rock']);
   const PREFS_KEY = 'kingdoms-ow-prefs', BOOT_KEY = 'kingdoms-ow-boot', LOST_KEY = 'kingdoms-ow-gpulost';
   // Ist das Laden beim letzten Mal abgestürzt (Handy ohne Speicher)? Dann startet die Welt im sicheren Grafikmodus.
   const SAFE = { shadows: 0, lights: 3, viewDist: 72, plantDist: 34, particles: false, pixel: 0.75, aa: false, plain: true };
@@ -123,7 +127,12 @@
         touchDoor: (x, z) => this.things.touchDoor(x, z, null, 'npc'),
       });
       // 5. Spielfigur
-      const sp = saved && saved.pos ? saved.pos : gen.spawn;
+      let sp = saved && saved.pos ? saved.pos : gen.spawn;
+      // alter Spielstand: Stand man dort, wo jetzt eine fremde Burg steht, beginnt man auf ihrem Dorfplatz
+      if (saved && !saved.gv && sp) for (const k of gen.kingdoms || []) {
+        const c = k.castle;
+        if (sp.x > c.x0 - 2 && sp.x < c.x1 + 3 && sp.z > c.z0 - 2 && sp.z < c.z1 + 3) sp = { x: k.square.x, y: gen.H[Math.floor(k.square.z) * 320 + Math.floor(k.square.x)] + 1.5, z: k.square.z, yaw: 0 };
+      }
       this.inv = new OW.Inventory(saved && saved.inv);
       this.inv.onChange = () => { this.ui.setGold(this.inv.gold); this.story && this.story.check(); this.questsDirty = true; this.changed(); };
       this.makePlayer(sp, !!(saved && saved.sword));
@@ -141,8 +150,23 @@
       this.kingdoms = OW.Kingdoms ? new OW.Kingdoms(this, saved && saved.kingdoms) : null;
       // Truhen und Requisiten, die schon geleert sind
       if (saved) {
-        for (const i of saved.chests || []) { const c = this.things.chests[i]; if (c) { c.opened = true; c.open = -1.75; } }
-        for (const i of saved.props || []) { const p = this.things.props.find(r => r.p === gen.ent.props[i]); if (p) this.things.removeProp(p); }
+        // Seit den Königreichen nach Ort gespeichert. Ältere Spielstände zählten nach Nummer in der Welt ohne Königreiche:
+        // diese alte Welt kurz erzeugen, um zu wissen, wo die geleerten Truhen und gesammelten Dinge lagen.
+        let ck = saved.chestsAt, pk = saved.propsAt;
+        if (!saved.gv && ((saved.chests || []).length || (saved.props || []).length)) {
+          let old = gen;
+          if (gen.kingdoms && gen.kingdoms.length) {
+            this.ui.loading(0.9, 'Spielstand wird übernommen…');
+            try { old = await OW.WorldGen.generate(Object.assign({}, this.cfg, { kingdoms: false }), () => {}); } catch (e) { console.warn(e); old = null; }
+          }
+          if (old) {
+            ck = (saved.chests || []).map(i => old.ent.chests[i]).filter(Boolean).map(chestKey);
+            pk = (saved.props || []).map(i => old.ent.props[i]).filter(p => p && COLLECT.has(p.type)).map(propKey);
+          }
+        }
+        const cs = new Set(ck || []), ps = new Set(pk || []);
+        for (const c of this.things.chests) if (cs.has(chestKey(c))) { c.opened = true; c.open = -1.75; }
+        for (const r of [...this.things.props]) if (ps.has(propKey(r.p))) this.things.removeProp(r);
         if (saved.fog) for (let i = 0; i < this.fog.length; i++) this.fog[i] = saved.fog.charCodeAt(i >> 3) >> (i & 7) & 1;
       }
       this.ui.buildMapImage();
@@ -675,8 +699,8 @@
         v: 1, pos: { x: P.pos.x, y: P.pos.y + 0.05, z: P.pos.z, yaw: P.yaw }, cam: { yaw: this.camRig.yaw, pitch: this.camRig.pitch, want: this.camRig.want },
         time: this.sky.time, inv: this.inv.toJSON(), story: this.story.toJSON(), sword: this.sword,
         combat: this.combat && this.combat.toJSON(), enemies: this.enemies && this.enemies.toJSON(), kingdoms: this.kingdoms && this.kingdoms.toJSON(),
-        chests: this.things.chests.map((c, i) => c.opened ? i : -1).filter(i => i >= 0),
-        props: this.things.props.filter(p => p.gone).map(p => this.gen.ent.props.indexOf(p.p)),
+        gv: 2, chestsAt: this.things.chests.filter(c => c.opened).map(chestKey),
+        propsAt: this.things.props.filter(p => p.gone).map(p => propKey(p.p)),
         blocks: [...this.changes.values()], fog: fog.join(''),
         meta: { name: this.opts.title || this.gen.names.village, info: `${this.story.found.size}/${this.gen.ent.pois.length} Orte · ${Object.keys(this.story.defs).filter(id => this.story.status(id) === 'done').length}/${Object.keys(this.story.defs).length} Aufgaben`, at: Date.now(), launch: this.opts.launchInfo },
       };

@@ -24,7 +24,7 @@
     return { ...B, icon: b === 'fort' ? '#castle' : '#b-' + b, where: B.coast ? 'an der Küste' : B.on.length >= 5 ? 'überall' : B.on.map(t => K.TERRAIN[t].name).join(', ') + (B.ore ? ' oder ⛏️ Erz' : '') };
   }
   const newSeed = () => (Math.random() * 2 ** 32) >>> 0;
-  const APP_VERSION = '43';
+  const APP_VERSION = '43.1';
   const NET_V = 5;
   // nur zum Testen: mit ?debug in der Adresse ist der Spielzustand in der Konsole erreichbar
   const DEBUG = new URLSearchParams(location.search).has('debug');
@@ -3467,6 +3467,10 @@
   // ---------- Was ist neu? ----------
   // Nach jedem Update erscheint einmal ein Fenster mit den Neuigkeiten (neueste zuerst).
   const CHANGELOG = [
+    { v: '43.1', title: 'Open World: Königreiche nachgebessert', items: [
+      '💾 Alte Spielstände bleiben richtig: Geöffnete Truhen und gesammeltes Holz werden jetzt nach Ort gespeichert, und ältere Stände werden beim ersten Laden umgerechnet.',
+      '👑 Herrscher sitzen auf ihrem Thron, die Dörfer vor den Burgen haben mehr Häuser, und Burgsoldaten lassen nur dann Beute fallen, wenn Ihr sie besiegt habt – nicht, wenn Banditen oder Drachen sie erwischen.',
+    ] },
     { v: '43', title: 'Open World: Fremde Königreiche', items: [
       '🏰 Hinter den Grenzen Eurer Provinz liegen jetzt zwei Nachbarreiche – auf der Strategiekarte sind es Eure echten Nachbarn. Jedes hat eine eigene Burg im Stil seiner Gegend (Hochland, Wald, Sand), ein Dorf mit Bürgern, Fahnen in seiner Farbe, eine Garnison und einen König oder eine Königin.',
       '🤝 Im Frieden dürft Ihr hinein: Wachen und Bürger reden mit Euch, und im Thronsaal öffnet der Herrscher seine Waffenkammer.',
