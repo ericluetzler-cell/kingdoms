@@ -245,3 +245,55 @@ html.ow-on, html.ow-on body { overflow: hidden !important; }
   .ow-touchmode .ow-dialog { width: 94vw; margin-left: 0; bottom: 8px; }
   .ow-touchmode .ow-toasts { max-width: 70vw; }
 }
+
+/* ---------- Kampf ---------- */
+.ow-cbt { position: absolute; inset: 0; pointer-events: none; }
+.ow-bars { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); width: min(380px, 46vw); display: flex; flex-direction: column; gap: 4px; }
+.ow-hp, .ow-st { position: relative; height: 14px; border-radius: 8px; background: rgba(14, 18, 25, .78); border: 1px solid rgba(232, 182, 76, .55); overflow: hidden; box-shadow: 0 3px 10px rgba(0, 0, 0, .4); }
+.ow-st { height: 7px; border-color: rgba(232, 182, 76, .3); }
+.ow-hp i, .ow-st i { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; border-radius: inherit; transition: width .18s ease-out; }
+.ow-hp i { background: linear-gradient(180deg, #e8604a, #a8281e); }
+.ow-st i { background: linear-gradient(180deg, #f2d27a, #c89a2e); }
+.ow-hp b { position: absolute; inset: 0; font: 700 10.5px/13px var(--display, Cinzel, serif); text-align: center; color: #fff; text-shadow: 0 1px 2px #000; }
+.ow-cbt.low .ow-hp { animation: ow-pulse 0.9s ease-in-out infinite; }
+@keyframes ow-pulse { 50% { box-shadow: 0 0 14px rgba(255, 60, 40, .9); } }
+.ow-slots { position: absolute; left: 50%; bottom: 52px; transform: translateX(-50%); display: flex; gap: 6px; pointer-events: auto; }
+.ow-slot2 { position: relative; width: 46px; height: 46px; border-radius: 10px; background: rgba(14, 18, 25, .72); border: 2px solid rgba(232, 182, 76, .3); display: grid; place-items: center; cursor: pointer; transition: transform .12s, border-color .12s; }
+.ow-slot2 span { font-size: 22px; line-height: 1; }
+.ow-slot2 kbd { position: absolute; left: 3px; top: 1px; font: 700 10px var(--display, Cinzel, serif); color: rgba(255, 226, 160, .7); background: none; border: 0; padding: 0; }
+.ow-slot2 small { position: absolute; right: 3px; bottom: 1px; font: 700 10px var(--body, sans-serif); color: #fff; text-shadow: 0 1px 2px #000; }
+.ow-slot2.on { border-color: var(--gold, #e8b64c); transform: translateY(-4px); background: rgba(60, 44, 18, .85); box-shadow: 0 0 12px rgba(232, 182, 76, .45); }
+.ow-boss { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); width: min(560px, 56vw); text-align: center; }
+.ow-boss b { display: block; font: 700 17px var(--display, Cinzel, serif); color: #ffe2a0; letter-spacing: .05em; margin-bottom: 4px; text-shadow: 0 2px 4px #000; }
+.ow-boss div { height: 12px; border-radius: 7px; background: rgba(14, 18, 25, .85); border: 1px solid rgba(255, 120, 90, .6); overflow: hidden; }
+.ow-boss i { display: block; height: 100%; background: linear-gradient(180deg, #ff6a4a, #9a1e14); transition: width .2s; }
+.ow-ebar { position: absolute; left: 0; top: 0; width: 44px; height: 5px; border-radius: 3px; background: rgba(14, 18, 25, .8); border: 1px solid rgba(0, 0, 0, .7); overflow: hidden; will-change: transform; }
+.ow-ebar i { display: block; height: 100%; background: #e8483a; }
+.ow-ebar.ally i { background: #5ac85a; }
+.ow-nums { position: absolute; inset: 0; overflow: hidden; }
+.ow-num { position: absolute; left: 0; top: 0; font: 800 17px var(--display, Cinzel, serif); color: #fff; text-shadow: 0 2px 0 rgba(0, 0, 0, .75), 0 0 6px rgba(0, 0, 0, .6); white-space: nowrap; will-change: transform, opacity; }
+.ow-num.me { color: #ff7a62; }
+.ow-num.ally { color: #bfe6a8; font-size: 14px; }
+.ow-num.crit { color: #ffd23a; font-size: 21px; }
+.ow-num.miss { color: #cfd6e0; font-size: 13px; font-weight: 700; }
+.ow-num.heal { color: #7ae07a; }
+.ow-num.warn { color: #ff3b2e; font-size: 30px; font-weight: 900; }
+.ow-vig { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 55%, rgba(170, 20, 10, .55) 100%); }
+.ow-vig.hit { animation: ow-vig .5s ease-out; }
+@keyframes ow-vig { 0% { opacity: 1; } 100% { opacity: 0; } }
+.ow-cbt.low .ow-vig { opacity: .5; }
+.ow-cbt.aim::after { content: ''; position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .85); box-shadow: 0 0 0 1px rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(0, 0, 0, .4); }
+.ow-cbt.aim::before { content: ''; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px #000; }
+.ow-dead { position: absolute; inset: 0; display: grid; place-items: center; background: radial-gradient(ellipse at center, rgba(40, 6, 4, .55), rgba(10, 4, 4, .85)); pointer-events: auto; animation: ow-fadein 1.2s ease-out; }
+.ow-dead[hidden] { display: none; }
+.ow-dead > div { text-align: center; max-width: 420px; padding: 20px; }
+.ow-dead h2 { font: 700 clamp(28px, 4vw, 44px) var(--display, Cinzel, serif); color: #ff8a6a; margin: 0 0 10px; letter-spacing: .05em; }
+.ow-dead p { color: #e8e0cf; margin: 0 0 18px; }
+@keyframes ow-fadein { from { opacity: 0; } }
+.ow-slot.gear { border-color: rgba(232, 182, 76, .35); }
+.ow-slot.gear.on { border-color: var(--gold, #e8b64c); background: rgba(60, 44, 18, .6); }
+.ow-slot em { font-style: normal; font-size: 11px; color: var(--gold-hi, #ffe2a0); margin-top: 3px; }
+.ow-touchmode .ow-slots { display: none; }
+.ow-touchmode .ow-bars { left: calc(16px + env(safe-area-inset-left)); bottom: auto; top: calc(48px + env(safe-area-inset-top)); transform: none; width: min(210px, 30vw); }
+.ow-touchmode .ow-boss { top: auto; bottom: calc(12px + env(safe-area-inset-bottom)); width: min(420px, 40vw); }
+.ow-touchmode .ow-cbt.aim::after { width: 28px; height: 28px; margin: -14px 0 0 -14px; }

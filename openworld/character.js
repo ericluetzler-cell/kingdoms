@@ -73,6 +73,20 @@
         tri(pts[0], pts[1], pts[2], norm(S));
       }
     }
+    // gedrehter Quader: Länge entlang einer beliebigen Richtung (Speer, Äste, Flügelknochen)
+    obox(cx, cy, cz, dir, len, w, h, color, bone, from = 0) {
+      const v0 = this.v;
+      this.box(-w / 2, -h / 2, from, w / 2, h / 2, from + len, color, bone);
+      const d = new THREE.Vector3(...dir).normalize();
+      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), d);
+      const p = new THREE.Vector3();
+      for (let i = v0; i < this.v; i++) {
+        p.set(this.p[i * 3], this.p[i * 3 + 1], this.p[i * 3 + 2]).applyQuaternion(q);
+        this.p[i * 3] = p.x + cx; this.p[i * 3 + 1] = p.y + cy; this.p[i * 3 + 2] = p.z + cz;
+        p.set(this.n[i * 3], this.n[i * 3 + 1], this.n[i * 3 + 2]).applyQuaternion(q);
+        this.n[i * 3] = p.x; this.n[i * 3 + 1] = p.y; this.n[i * 3 + 2] = p.z;
+      }
+    }
     // Quader um einen Mittelpunkt
     cbox(cx, cy, cz, w, h, d, color, bone, shade) { this.box(cx - w / 2, cy - h / 2, cz - d / 2, cx + w / 2, cy + h / 2, cz + d / 2, color, bone, shade); }
     build(boneDefs) {
@@ -109,6 +123,9 @@
     const bw = 0.56 * s, bd = 0.32 * s;
     // Knochen: 0 Wurzel, 1 Körper, 2 Kopf, 3 linker Arm, 4 rechter Arm, 5 linkes Bein, 6 rechtes Bein, 7 Umhang
     const bones = [[-1, 0, 0, 0], [0, 0, hip, 0], [1, 0, neck - hip, 0], [1, bw / 2 + 0.1 * s, sh - hip, 0], [1, -(bw / 2 + 0.1 * s), sh - hip, 0], [0, 0.13 * s, hip, 0], [0, -0.13 * s, hip, 0], [1, 0, neck - hip - 0.02, -bd / 2 - 0.02]];
+    if (o.armor === 'chain') { o.sleeve = '#8e939b'; o.shirt = o.tabard ? '#8e939b' : (o.shirt || '#8e939b'); o.gloves = o.gloves || '#5a4a3a'; }
+    if (o.armor === 'plate') { o.sleeve = '#b9bec6'; o.shirt = '#b9bec6'; o.pants = '#9aa0a8'; o.boots = '#7d838c'; o.gloves = '#9aa0a8'; }
+    if (o.armor === 'leather') { o.sleeve = o.sleeve || '#7a5434'; o.shirt = o.tabard ? o.shirt : '#8a6040'; }
     const skin = o.skin, shirt = o.shirt, pants = o.pants, boots = o.boots || '#4a3020';
     // Beine
     for (const [sx, b] of [[0.13, 5], [-0.13, 6]]) {
@@ -148,6 +165,11 @@
       k.box(hs / 2 - 0.03, hy + hs * 0.5, -hs / 2, hs / 2 + 0.025, hy + hs * 0.8, hs / 2 - 0.12, o.hair, 2);
       if (o.hairStyle === 'long') { k.box(-hs / 2 - 0.025, hy - 0.1, -hs / 2, -hs / 2 + 0.03, hy + hs * 0.5, hs / 2 - 0.2, o.hair, 2); k.box(hs / 2 - 0.03, hy - 0.1, -hs / 2, hs / 2 + 0.025, hy + hs * 0.5, hs / 2 - 0.2, o.hair, 2); }
     }
+    if (o.ears) for (const sx of [1, -1]) k.obox(sx * (hs / 2 + 0.02), hy + hs * 0.55, 0, [sx, 0.35, -0.2], 0.3, 0.06, 0.14, skin, 2);
+    if (o.tusks) for (const sx of [0.12, -0.12]) k.box(sx - 0.03, hy + hs * 0.14, fz - 0.02, sx + 0.03, hy + hs * 0.36, fz + 0.04, '#efe8d4', 2);
+    if (o.ribs) for (let i = 0; i < 3; i++) k.box(-bw / 2 + 0.06, hip + 0.18 + i * 0.13, bd / 2, bw / 2 - 0.06, hip + 0.23 + i * 0.13, bd / 2 + 0.015, '#4a4438', 1, false);
+    if (o.armor === 'plate') for (const [sx, b] of [[1, 3], [-1, 4]]) { const ax = sx * (bw / 2 + 0.1 * s); k.box(ax - 0.14 * s, sh - 0.06 * s, -0.16 * s, ax + 0.14 * s, sh + 0.12 * s, 0.16 * s, '#cfd4db', b); }
+    if (o.armor === 'chain' || o.armor === 'plate') k.box(-bw / 2 - 0.01, neck - 0.1, -bd / 2 - 0.01, bw / 2 + 0.01, neck + 0.02, bd / 2 + 0.01, o.armor === 'plate' ? '#cfd4db' : '#9aa0a8', 1);
     // Kopfbedeckung
     const top = hy + hs + 0.04;
     if (o.hat === 'crown') {
@@ -158,6 +180,17 @@
       k.box(-hs / 2 - 0.04, hy + hs * 0.55, -hs / 2 - 0.04, hs / 2 + 0.04, top + 0.06, hs / 2 + 0.04, '#9aa0a8', 2);
       k.box(-0.035, hy + hs * 0.28, fz + 0.02, 0.035, hy + hs * 0.66, fz + 0.06, '#9aa0a8', 2);
       k.box(-0.05, top + 0.06, -0.12, 0.05, top + 0.14, 0.12, o.accent || '#c33', 2);
+    } else if (o.hat === 'greathelm') {
+      k.box(-hs / 2 - 0.05, hy - 0.03, -hs / 2 - 0.05, hs / 2 + 0.05, top + 0.04, hs / 2 + 0.05, '#c3c8cf', 2);
+      k.box(-hs / 2 - 0.04, hy + hs * 0.5, fz + 0.04, hs / 2 + 0.04, hy + hs * 0.58, fz + 0.06, '#2a2c30', 2, false);
+      k.box(-0.025, hy + hs * 0.12, fz + 0.04, 0.025, hy + hs * 0.5, fz + 0.065, '#9aa0a8', 2);
+      k.box(-0.045, top + 0.04, -0.2, 0.045, top + 0.22, 0.14, o.accent || '#c33', 2);
+    } else if (o.hat === 'kettle') {
+      k.box(-hs / 2 - 0.12, top - 0.14, -hs / 2 - 0.12, hs / 2 + 0.12, top - 0.09, hs / 2 + 0.12, '#8e939b', 2);
+      k.box(-hs / 2 - 0.03, top - 0.12, -hs / 2 - 0.03, hs / 2 + 0.03, top + 0.07, hs / 2 + 0.03, '#9aa0a8', 2);
+    } else if (o.hat === 'horns') {
+      k.box(-hs / 2 - 0.04, hy + hs * 0.62, -hs / 2 - 0.04, hs / 2 + 0.04, top + 0.05, hs / 2 + 0.04, '#7a7c82', 2);
+      for (const sx of [1, -1]) k.obox(sx * (hs / 2 + 0.02), top - 0.08, 0, [sx, 0.9, 0.1], 0.34, 0.07, 0.07, '#efe8d4', 2);
     } else if (o.hat === 'hood') {
       k.box(-hs / 2 - 0.05, hy + hs * 0.3, -hs / 2 - 0.05, hs / 2 + 0.05, top + 0.05, hs / 2 - 0.05, o.hood, 2);
       k.box(-hs / 2 - 0.05, top - 0.02, hs / 2 - 0.06, hs / 2 + 0.05, top + 0.05, hs / 2 + 0.04, o.hood, 2);
@@ -192,9 +225,71 @@
     if (o.backSword) { k.box(0.12, hip - 0.15, -bd / 2 - 0.12, 0.18, neck + 0.18, -bd / 2 - 0.08, '#c8ccd2', 1); k.box(0.04, neck - 0.02, -bd / 2 - 0.13, 0.26, neck + 0.04, -bd / 2 - 0.07, '#e8b64c', 1); }
     const built = k.build(bones);
     built.height = neck + hs + 0.05;
+    built.hand = -armL + 0.07;      // Griffpunkt im Arm-Knochen (Waffen hängen dort)
     return built;
   }
 
+  // ---------- Waffen (eigene kleine Netze, an der Hand befestigt; Griff im Ursprung, Klinge entlang +z) ----------
+  const STEEL = '#cdd2d9', DARKSTEEL = '#8e939b', WOOD = '#7a5634', GRIP = '#4a3020', GOLD = '#e8b64c';
+  const WGEO = {};
+  function wgeo(kind, color) {
+    const key = kind + (color || '');
+    if (WGEO[key]) return WGEO[key];
+    const k = new Kit(), c = color || '#c33';
+    switch (kind) {
+      case 'shortsword': k.box(-0.03, -0.03, -0.16, 0.03, 0.03, 0.02, GRIP, 0); k.box(-0.13, -0.035, 0.02, 0.13, 0.035, 0.07, GOLD, 0); k.box(-0.045, -0.015, 0.07, 0.045, 0.015, 0.66, STEEL, 0); k.box(-0.025, -0.012, 0.66, 0.025, 0.012, 0.72, STEEL, 0); k.box(-0.045, -0.045, -0.22, 0.045, 0.045, -0.15, GOLD, 0); break;
+      case 'longsword': k.box(-0.03, -0.03, -0.24, 0.03, 0.03, 0.02, GRIP, 0); k.box(-0.18, -0.04, 0.02, 0.18, 0.04, 0.08, GOLD, 0); k.box(-0.05, -0.016, 0.08, 0.05, 0.016, 0.92, STEEL, 0); k.box(-0.028, -0.012, 0.92, 0.028, 0.012, 1.0, STEEL, 0); k.box(-0.05, -0.05, -0.31, 0.05, 0.05, -0.23, GOLD, 0); break;
+      case 'greatsword': k.box(-0.035, -0.035, -0.42, 0.035, 0.035, 0.02, GRIP, 0); k.box(-0.26, -0.05, 0.02, 0.26, 0.05, 0.1, DARKSTEEL, 0); k.box(-0.07, -0.02, 0.1, 0.07, 0.02, 1.3, STEEL, 0); k.box(-0.035, -0.015, 1.3, 0.035, 0.015, 1.4, STEEL, 0); k.box(-0.06, -0.06, -0.5, 0.06, 0.06, -0.41, DARKSTEEL, 0); break;
+      case 'axe': k.box(-0.03, -0.03, -0.2, 0.03, 0.03, 0.78, WOOD, 0); k.box(-0.025, -0.02, 0.5, 0.025, 0.3, 0.76, STEEL, 0); k.box(-0.02, 0.28, 0.44, 0.02, 0.34, 0.82, STEEL, 0); k.box(-0.03, -0.1, 0.58, 0.03, 0.0, 0.68, DARKSTEEL, 0); break;
+      case 'spear': k.box(-0.028, -0.028, -0.9, 0.028, 0.028, 1.3, WOOD, 0); k.box(-0.05, -0.02, 1.3, 0.05, 0.02, 1.55, STEEL, 0); k.box(-0.022, -0.012, 1.55, 0.022, 0.012, 1.62, STEEL, 0); k.box(-0.045, -0.045, 1.22, 0.045, 0.045, 1.3, c, 0); break;
+      case 'dagger': k.box(-0.025, -0.025, -0.1, 0.025, 0.025, 0.02, GRIP, 0); k.box(-0.08, -0.03, 0.02, 0.08, 0.03, 0.05, DARKSTEEL, 0); k.box(-0.035, -0.012, 0.05, 0.035, 0.012, 0.36, STEEL, 0); break;
+      case 'club': k.box(-0.06, -0.06, -0.15, 0.06, 0.06, 0.5, '#6b4a2b', 0); k.box(-0.13, -0.13, 0.45, 0.13, 0.13, 1.15, '#7a5634', 0); for (const [x, y, z] of [[0.13, 0, 0.7], [-0.13, 0.05, 0.9], [0, 0.13, 1.0], [0.05, -0.13, 0.8]]) k.cbox(x, y, z, 0.06, 0.06, 0.06, '#c8c2b4', 0); break;
+      case 'bow': {
+        // Bogen steht im Arm-Raum quer (z = oben, wenn der Arm nach vorn zeigt); Sehne zum Schützen hin
+        const segs = [[-0.62, -0.38, 0.12], [-0.38, -0.12, 0.05], [-0.12, 0.12, 0.02], [0.12, 0.38, 0.05], [0.38, 0.62, 0.12]];
+        for (const [z0, z1, b] of segs) k.box(-0.03, -b - 0.035, z0, 0.03, -b + 0.035, z1, z0 === -0.12 ? GRIP : '#8a5a2e', 0);
+        k.box(-0.008, 0.06, -0.6, 0.008, 0.075, 0.6, '#efe8d4', 0, false);
+        break;
+      }
+      case 'xbow': {
+        // Armbrust: Schaft entlang des Arms nach vorn (−y im Arm-Raum), Bügel quer
+        k.box(-0.05, -0.72, -0.05, 0.05, 0.16, 0.05, WOOD, 0);
+        k.box(-0.42, -0.7, -0.03, 0.42, -0.62, 0.03, DARKSTEEL, 0);
+        k.box(-0.45, -0.7, -0.035, -0.38, -0.6, 0.035, DARKSTEEL, 0); k.box(0.38, -0.7, -0.035, 0.45, -0.6, 0.035, DARKSTEEL, 0);
+        k.box(-0.4, -0.6, -0.008, 0.4, -0.585, 0.008, '#efe8d4', 0, false);
+        k.box(-0.02, 0.0, -0.09, 0.02, 0.08, -0.04, DARKSTEEL, 0);
+        break;
+      }
+      case 'shield': case 'ironshield': {
+        // Wappenschild, Fläche zeigt im Arm-Raum schräg nach vorn
+        const rim = kind === 'ironshield' ? '#9aa0a8' : '#6b4a2b';
+        k.box(-0.3, -0.04, -0.34, 0.3, 0.02, 0.3, rim, 0);
+        k.box(-0.26, 0.015, -0.3, 0.26, 0.035, 0.26, c, 0);
+        k.box(-0.18, -0.04, -0.46, 0.18, 0.02, -0.3, rim, 0);
+        k.box(-0.15, 0.015, -0.43, 0.15, 0.035, -0.3, c, 0);
+        k.box(-0.05, 0.03, -0.2, 0.05, 0.05, 0.12, '#f1ebdd', 0, false); k.box(-0.15, 0.03, -0.02, 0.15, 0.05, 0.06, '#f1ebdd', 0, false);
+        break;
+      }
+      case 'arrow': k.box(-0.012, -0.012, -0.36, 0.012, 0.012, 0.3, '#c8a06a', 0); k.box(-0.025, -0.025, 0.3, 0.025, 0.025, 0.4, DARKSTEEL, 0); k.box(-0.04, -0.004, -0.36, 0.04, 0.004, -0.24, '#f1ebdd', 0, false); k.box(-0.004, -0.04, -0.36, 0.004, 0.04, -0.24, '#f1ebdd', 0, false); break;
+      case 'bolt': k.box(-0.018, -0.018, -0.2, 0.018, 0.018, 0.2, '#6b4a2b', 0); k.box(-0.03, -0.03, 0.2, 0.03, 0.03, 0.29, DARKSTEEL, 0); k.box(-0.035, -0.004, -0.2, 0.035, 0.004, -0.12, '#c33', 0, false); break;
+      case 'boulder': k.cbox(0, 0, 0, 0.7, 0.6, 0.7, '#8e8a82', 0); k.cbox(0.1, 0.12, 0.05, 0.5, 0.5, 0.55, '#9a968e', 0); break;
+      default: k.box(-0.03, -0.03, 0, 0.03, 0.03, 0.6, STEEL, 0);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(k.p, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(k.n, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(k.c, 3));
+    g.setIndex(k.i);
+    g.computeBoundingSphere();
+    return (WGEO[key] = g);
+  }
+  // Griff-Neigung je Waffe (Drehung um x im Arm-Raum): Klinge zeigt schräg vor und entlang des Arms
+  const GRIP_TILT = { shortsword: 1.15, longsword: 1.15, greatsword: 1.15, axe: 1.1, dagger: 1.2, club: 1.1, spear: 1.35 };
+  function weaponMesh(kind, color) {
+    const m = new THREE.Mesh(wgeo(kind, color), mat());
+    m.castShadow = true;
+    return m;
+  }
   // Tiere: Körper, Kopf, vier (oder zwei) Beine, Schwanz
   const ANIMALS = {
     chicken: { body: [0.3, 0.28, 0.42], legH: 0.18, legW: 0.05, head: [0.2, 0.24, 0.18], col: '#f2efe6', leg: '#e8a83a', headCol: '#f2efe6', biped: true, extra: 'chicken', speed: 1.4 },
@@ -259,13 +354,36 @@
       this.look = 0;
     }
     setAction(a, dur = 0) { if (this.action !== a) { this.action = a; this.actionT = 0; } this.actionDur = dur; }
+    // Kampfaktion neu starten (auch wenn dieselbe noch läuft)
+    play(a, dur) { this.action = a; this.actionT = 0; this.actionDur = dur; }
+    // Waffe in die rechte Hand, Schild oder Bogen in die linke
+    equip(right, left, color) {
+      for (const m of this.gear || []) { m.parent && m.parent.remove(m); }
+      this.gear = [];
+      this.weapon = right || null; this.offhand = left || null;
+      if (this.kind !== 'human') return;
+      const hand = this.handY != null ? this.handY : -0.55;
+      if (right && right !== 'bow') {
+        const m = weaponMesh(right, color);
+        m.position.set(0, hand, 0.0);
+        if (right !== 'xbow') m.rotation.x = GRIP_TILT[right] || 1.15;
+        this.bones[4].add(m); this.gear.push(m);
+      }
+      if (left) {
+        const m = weaponMesh(left, color);
+        if (left === 'bow') { m.position.set(0, hand, 0); }
+        else { m.position.set(0.05, hand + 0.22, 0.13); m.rotation.set(2.214, Math.PI, 0); }
+        this.bones[3].add(m); this.gear.push(m);
+      }
+    }
 
     // motion: { speed, grounded, vy, sprint, yaw, groundOffset }
     update(dt, m) {
       this.t += dt; this.actionT += dt;
       if (this.actionDur && this.actionT > this.actionDur) { this.action = 'idle'; this.actionDur = 0; }
-      const k = 1 - Math.exp(-dt * 14);
-      this.yaw = lerpA(this.yaw, m.yaw, 1 - Math.exp(-dt * 12));
+      const fight = CMB[this.action];
+      const k = 1 - Math.exp(-dt * (fight ? 26 : 14));
+      this.yaw = lerpA(this.yaw, m.yaw, 1 - Math.exp(-dt * (m.turnFast ? 24 : 12)));
       this.root.rotation.y = this.yaw;
       const B = this.bones;
       const tgt = B.map(() => [0, 0, 0]);
@@ -305,6 +423,8 @@
         else if (a === 'cheer') { tgt[3] = [0, 0, 2.6 + Math.sin(at * 9) * 0.2]; tgt[4] = [0, 0, -2.6 - Math.sin(at * 9) * 0.2]; lift += Math.abs(Math.sin(at * 6)) * 0.12; }
         else if (a === 'swim') { tgt[3] = [-2.6 + Math.sin(this.t * 4) * 0.6, 0, 0.3]; tgt[4] = [-2.6 - Math.sin(this.t * 4) * 0.6, 0, -0.3]; tgt[5] = [Math.sin(this.t * 6) * 0.4, 0, 0]; tgt[6] = [-Math.sin(this.t * 6) * 0.4, 0, 0]; lean = 0.6; }
         tgt[1] = [lean, 0, 0];
+        // Kampfhaltung und Angriffe
+        if (this.weapon && (m.stance || fight)) lift += this.combatPose(tgt, sp);
         if (B[7]) tgt[7] = [Math.min(0.9, 0.1 + sp * 0.09 + (m.grounded ? 0 : 0.4)) + Math.sin(this.t * 3) * 0.03, 0, 0];
       } else {
         const A = this.spec;
@@ -318,7 +438,18 @@
         else if (A.biped && sp < 0.2) tgt[2] = [Math.max(0, Math.sin(this.t * 2.3)) * 0.7, 0, 0];
         else tgt[2] = [Math.sin(this.t * 0.7) * 0.1, Math.sin(this.t * 0.4) * 0.3, 0];
         if (B[7]) tgt[7] = [0.3, Math.sin(this.t * (this.action === 'wag' ? 14 : 3)) * (this.action === 'wag' ? 0.7 : 0.15), 0];
+        // Tiere im Kampf: zuschnappen, zucken
+        const at = this.actionT, p = this.actionDur ? Math.min(1, at / this.actionDur) : 0;
+        if (this.action === 'bite') { const s1 = p < 0.4 ? p / 0.4 : Math.max(0, 1 - (p - 0.4) / 0.6); tgt[2] = [-0.5 + s1 * 1.1, 0, 0]; tgt[1] = [-0.25 + s1 * 0.45, 0, 0]; tgt[3] = [-s1 * 0.8, 0, 0]; tgt[4] = [-s1 * 0.8, 0, 0]; lift += s1 * 0.15; }
+        else if (this.action === 'growl') { tgt[2] = [0.35, 0, 0]; tgt[1] = [0.15, 0, 0]; }
+        else if (this.action === 'hurt') { tgt[1] = [-0.3, 0, 0.2]; tgt[2] = [-0.4, 0, 0]; }
       }
+      // Ausweichrolle, Treffer, Tod (ganze Figur)
+      let rx = 0, rz = 0;
+      if (this.action === 'roll') { const p = Math.min(1, this.actionT / this.actionDur); rx = p * Math.PI * 2; lift += Math.sin(p * Math.PI) * 0.35; tgt[5] = [-1.6, 0, 0]; tgt[6] = [-1.6, 0, 0]; tgt[3] = [-1.2, 0, 0.3]; tgt[4] = [-1.2, 0, -0.3]; tgt[2] = [0.5, 0, 0]; }
+      if (this.action === 'die') { const p = Math.min(1, this.actionT / 0.55); const e = p * p; if (this.kind === 'human') rx = -1.5 * e; else rz = 1.5 * e; lift += Math.sin(p * Math.PI) * 0.12; }
+      B[0].rotation.x = rx; B[0].rotation.z = rz;
+      if (this.action === 'roll') B[0].position.z = 0;
       for (let i = 1; i < B.length; i++) {
         const r = this.rot[i], t = tgt[i];
         r.x += (t[0] - r.x) * k; r.y += (t[1] - r.y) * k; r.z += (t[2] - r.z) * k;
@@ -329,8 +460,96 @@
       this.blob.position.y = 0.03 + (m.groundOffset || 0);
       this.blob.material.opacity = 1;
     }
-    dispose() { this.mesh.geometry.dispose(); this.mesh.skeleton.dispose(); }
+    // Kampf-Posen für Menschen (Rückgabe: zusätzliches Anheben)
+    combatPose(tgt, sp) {
+      const a = this.action, at = this.actionT, dur = this.actionDur || 1, p = Math.min(1, at / dur), w = this.weapon;
+      const ss = t => t * t * (3 - 2 * t);
+      const mix = (A, Bv, t) => [A[0] + (Bv[0] - A[0]) * t, A[1] + (Bv[1] - A[1]) * t, A[2] + (Bv[2] - A[2]) * t];
+      const shield = this.offhand === 'shield' || this.offhand === 'ironshield';
+      const twoHand = w === 'greatsword' || w === 'club' || w === 'spear';
+      const walking = sp > 0.3;
+      // Grundhaltung mit gezogener Waffe
+      if (w === 'bow') { tgt[3] = [-0.55, 0, 0.1]; tgt[4] = walking ? tgt[4] : [-0.2, 0, -0.1]; }
+      else if (w === 'xbow') { tgt[4] = [-0.75, 0, -0.05]; tgt[3] = [-0.75, 0, -0.45]; }
+      else {
+        tgt[4] = [-0.95, 0, -0.12];
+        if (twoHand) tgt[3] = [-0.95, 0, -0.55];
+        else if (shield) tgt[3] = [-0.55, 0, -0.25];
+      }
+      let lift = 0;
+      if (a === 'atk1' || a === 'atk2' || a === 'atk3') {
+        // waagrechter Hieb (atk1 von rechts nach links, atk2 zurück, atk3 Stich)
+        const wind = 0.32, hit = 0.55;
+        const t1 = p < wind ? ss(p / wind) : 1, t2 = p < wind ? 0 : p < hit ? ss((p - wind) / (hit - wind)) : 1, t3 = p > 0.7 ? ss((p - 0.7) / 0.3) : 0;
+        let A, Bv, bA, bB;
+        if (a === 'atk1') { A = [-1.45, 0, -1.25]; Bv = [-1.3, 0, 0.75]; bA = -0.6; bB = 0.55; }
+        else if (a === 'atk2') { A = [-1.3, 0, 0.8]; Bv = [-1.45, 0, -1.2]; bA = 0.5; bB = -0.6; }
+        else { A = [-0.7, 0, -0.2]; Bv = [-1.65, 0, 0.05]; bA = -0.45; bB = 0.25; }
+        const guard = tgt[4];
+        let r = mix(mix(guard, A, t1), Bv, t2); r = mix(r, guard, t3);
+        tgt[4] = r;
+        tgt[1] = [0.1 + 0.15 * t2 * (1 - t3), (bA * t1 + (bB - bA) * t2) * (1 - t3), 0];
+        if (twoHand) tgt[3] = [r[0] * 0.9, 0, r[2] - 0.5];
+        tgt[5] = [-0.25 * t2 * (1 - t3), 0, 0]; tgt[6] = [0.3 * t2 * (1 - t3), 0, 0];
+      } else if (a === 'windup') {
+        // Ausholen (aufgeladener Angriff), zittert leicht, wenn voll
+        const t = ss(Math.min(1, at / 0.35)), full = at > (this.chargeFull || 0.8);
+        tgt[4] = mix(tgt[4], [-2.85 + (full ? Math.sin(this.t * 40) * 0.04 : 0), 0, -0.25], t);
+        if (twoHand || !shield) tgt[3] = mix(tgt[3], [-2.6, 0, 0.35], t);
+        tgt[1] = [-0.18 * t, -0.25 * t, 0]; tgt[2] = [0.15 * t, 0, 0];
+        tgt[5] = [0.3 * t, 0, 0]; tgt[6] = [-0.35 * t, 0, 0];
+      } else if (a === 'heavy') {
+        // kräftiger Schlag von oben (auch Keule, Zweihänder)
+        const t1 = p < 0.45 ? ss(p / 0.45) : 1, t2 = p < 0.45 ? 0 : p < 0.62 ? ss((p - 0.45) / 0.17) : 1, t3 = p > 0.8 ? ss((p - 0.8) / 0.2) : 0;
+        const up = [-2.85, 0, -0.25], down = [-0.45, 0, 0.05];
+        const r = mix(mix(mix(tgt[4], up, this.fromWindup ? 1 : t1), down, t2), tgt[4], t3);
+        tgt[4] = r; if (twoHand || !shield) tgt[3] = [r[0] * 0.95, 0, 0.3 - 0.5 * t2];
+        tgt[1] = [(-0.18 + 0.6 * t2) * (1 - t3), 0, 0]; tgt[2] = [0.1 + 0.25 * t2 * (1 - t3), 0, 0];
+        tgt[5] = [-0.45 * t2 * (1 - t3), 0, 0]; tgt[6] = [0.45 * t2 * (1 - t3), 0, 0];
+        lift -= 0.08 * t2 * (1 - t3);
+      } else if (a === 'slam') {
+        // Troll: beide Arme hoch und auf den Boden
+        const t1 = p < 0.5 ? ss(p / 0.5) : 1, t2 = p < 0.5 ? 0 : p < 0.65 ? ss((p - 0.5) / 0.15) : 1, t3 = p > 0.85 ? ss((p - 0.85) / 0.15) : 0;
+        const r = mix(mix([-3.0, 0, -0.1], [-0.3, 0, 0.1], t2), [-0.5, 0, 0], t3);
+        tgt[4] = mix(tgt[4], r, t1); tgt[3] = [tgt[4][0], 0, -tgt[4][2]];
+        tgt[1] = [(-0.25 + 0.75 * t2) * (1 - t3), 0, 0]; lift -= 0.12 * t2 * (1 - t3);
+      } else if (a === 'block') {
+        const t = ss(Math.min(1, at / 0.12));
+        if (shield) { tgt[3] = mix(tgt[3], [-1.0, 0, -0.55], t); tgt[4] = mix(tgt[4], [-0.7, 0, -0.1], t); }
+        else { tgt[4] = mix(tgt[4], [-1.55, 0, 0.95], t); if (twoHand) tgt[3] = mix(tgt[3], [-1.5, 0, -0.9], t); }
+        tgt[1] = [0.12 * t, 0, 0];
+        tgt[5] = [-0.2 * t, 0, 0]; tgt[6] = [0.25 * t, 0, 0];
+        lift -= 0.05 * t;
+      } else if (a === 'aim' || a === 'shoot') {
+        const t = ss(Math.min(1, at / 0.18)), draw = a === 'shoot' ? Math.max(0, 1 - at / 0.12) : Math.min(1, this.draw || 0);
+        if (w === 'bow') {
+          tgt[3] = mix(tgt[3], [-1.57 - (this.aimPitch || 0), 0, -0.05], t);
+          tgt[4] = mix(tgt[4], [-1.5 - (this.aimPitch || 0) + draw * 0.25, 0, 0.55 + draw * 0.1], t);
+          tgt[1] = [0, 0.35 * t, 0]; tgt[2] = [-(this.aimPitch || 0) * 0.5, -0.3 * t, 0];
+          if (a === 'shoot') tgt[3][0] += Math.max(0, 0.25 - at) * 0.8;
+        } else {
+          const rec = a === 'shoot' ? Math.max(0, 1 - at / 0.25) : 0;
+          tgt[4] = mix(tgt[4], [-1.5 - (this.aimPitch || 0) + rec * 0.5, 0, -0.08], t);
+          tgt[3] = mix(tgt[3], [-1.45 - (this.aimPitch || 0) + rec * 0.5, 0, -0.5], t);
+          tgt[2] = [0.12 - (this.aimPitch || 0) * 0.5, 0, 0]; tgt[1] = [-0.05 * rec, 0, 0];
+        }
+      } else if (a === 'reload') {
+        const c = Math.sin(p * Math.PI * 3);
+        tgt[4] = [-0.35, 0, -0.05]; tgt[3] = [-0.85 - c * 0.35, 0, -0.35]; tgt[1] = [0.35, 0, 0]; tgt[2] = [0.35, 0, 0];
+      } else if (a === 'hurt') {
+        const t = Math.sin(Math.min(1, p) * Math.PI);
+        tgt[1] = [-0.35 * t, 0.2 * t, 0]; tgt[2] = [-0.4 * t, 0, 0]; tgt[3] = [tgt[3][0] + 0.4 * t, 0, tgt[3][2] + 0.3 * t]; tgt[4] = [tgt[4][0] + 0.4 * t, 0, tgt[4][2] - 0.3 * t];
+      } else if (a === 'stun') {
+        tgt[1] = [0.3, Math.sin(this.t * 6) * 0.2, 0]; tgt[2] = [0.35, Math.sin(this.t * 5) * 0.4, 0]; tgt[4] = [-0.2, 0, -0.2]; tgt[3] = [-0.2, 0, 0.2];
+      } else if (a === 'cheer') {
+        tgt[4] = [-3.0, 0, -0.2];
+      }
+      return lift;
+    }
+    dispose() { this.mesh.geometry.dispose(); this.mesh.skeleton.dispose(); for (const m of this.gear || []) m.parent && m.parent.remove(m); }
   }
+  // Aktionen, bei denen die Figur schneller in die Pose springt
+  const CMB = { atk1: 1, atk2: 1, atk3: 1, windup: 1, heavy: 1, slam: 1, block: 1, aim: 1, shoot: 1, reload: 1, hurt: 1, stun: 1, roll: 1, die: 1, bite: 1 };
 
   function pick(a, r) { return a[Math.floor(r() * a.length)]; }
 
@@ -357,6 +576,16 @@
       case 'hermit': Object.assign(L, { hair: '#c8c8c0', beard: true, robe: '#6a5a42', shirt: '#6a5a42', hat: 'hood', hood: '#5a4a32', tool: 'staff' }); break;
       case 'scholar': Object.assign(L, { robe: '#3a4a6a', shirt: '#3a4a6a', tool: 'book' }); break;
       case 'child': Object.assign(L, { child: true, beard: false, robe: null }); break;
+      // ---- Kämpfer ----
+      case 'bandit': Object.assign(L, { shirt: pick(['#5a4a3a', '#4a4a3a', '#6a4a3a'], r), armor: 'leather', hat: 'hood', hood: pick(['#3a3a32', '#4a3a2a', '#2e3a2e'], r), pants: '#3a3024', robe: null, beard: !female || r() < 0.5, gloves: '#3a2a1a' }); break;
+      case 'chief': Object.assign(L, { shirt: '#4a3a2a', armor: 'chain', hat: 'horns', cape: '#5a2a22', capeTrim: '#3a2a1a', robe: null, beard: true, hairStyle: 'long', hair: '#6b2a1a' }); break;
+      case 'knight': Object.assign(L, { armor: 'plate', tabard: realmColor, hat: 'greathelm', accent: realmColor, cape: realmColor, capeTrim: '#e8e2d0', robe: null, beard: false }); break;
+      case 'soldier': Object.assign(L, { armor: 'chain', tabard: realmColor, hat: 'helmet', accent: realmColor, robe: null, hairStyle: 'short' }); break;
+      case 'archer': Object.assign(L, { armor: 'leather', tabard: realmColor, hat: 'hood', hood: realmColor, robe: null }); break;
+      case 'xbowman': Object.assign(L, { armor: 'chain', tabard: realmColor, hat: 'kettle', robe: null }); break;
+      case 'goblin': Object.assign(L, { skin: pick(['#7aa04a', '#6a9a44', '#8aa84e'], r), hair: '#2a2a1a', hairStyle: 'bald', ears: true, tusks: r() < 0.5, shirt: pick(['#6a5a3a', '#5a4a3a', '#7a5a3a'], r), pants: '#4a3a2a', robe: null, beard: false, eyes: '#c8301e', scale: 0.62, armor: null, tabard: null, nose: '#5a8a3a' }); break;
+      case 'troll': Object.assign(L, { skin: pick(['#8a9a7a', '#7a8a72', '#94a07e'], r), hair: '#4a4a3a', hairStyle: 'bald', ears: true, tusks: true, shirt: '#6a5a42', pants: '#5a4a32', robe: null, beard: false, eyes: '#e8b64c', scale: 2.3, belt: '#3a2a1a', boots: '#6a7a62', nose: '#7a8a6a' }); break;
+      case 'skeleton': Object.assign(L, { skin: '#e8e2d0', hair: '#e8e2d0', hairStyle: 'bald', shirt: '#cfc8b4', pants: '#cfc8b4', boots: '#bdb6a2', ribs: true, robe: null, beard: false, eyes: '#1a1a1a', armor: null, belt: '#5a4a3a', nose: '#cfc8b4' }); break;
       default: if (r() < 0.3) L.tool = pick(['basket', 'mug', null], r);
     }
     if (o.crown) L.hat = 'crown';
@@ -365,11 +594,13 @@
 
   function createHuman(role, rand, realmColor, o) {
     const L = look(role, rand, realmColor, o);
-    const f = new Figure(human(L), 'human');
-    f.look = 0; f.L = L;
+    const built = human(L);
+    const f = new Figure(built, 'human');
+    f.look = 0; f.L = L; f.handY = built.hand;
+    if (L.scale && L.scale !== 1) { f.root.scale.setScalar(L.scale); f.height *= L.scale; f.scale = L.scale; } else f.scale = 1;
     return f;
   }
   function createAnimal(kind) { return new Figure(animal(kind), 'animal'); }
 
-  OW.Character = { createHuman, createAnimal, ANIMALS, lerpA };
+  OW.Character = { createHuman, createAnimal, ANIMALS, lerpA, weaponMesh, wgeo };
 })(window.OW = window.OW || {});

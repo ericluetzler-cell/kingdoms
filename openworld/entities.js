@@ -207,6 +207,12 @@
             this.gen.ent.smokes.push({ x: p.x, y: y + 0.8, z: p.z });
             rec.interact = 'fire'; rec.label = 'Am Feuer rasten';
             break;
+          case 'tent': {
+            const c = p.color || '#a8875a';
+            m = this.mesh([this.box(0.08, 1.75, 2.4, 'cloth', 0.56, 0, 0, 0, c, 0, 0.33), this.box(0.08, 1.75, 2.4, 'cloth', -0.56, 0, 0, 0, c, 0, -0.33),
+              this.box(0.08, 1.66, 0.08, 'log', 0, 0, 1.24), this.box(0.08, 1.66, 0.08, 'log', 0, 0, -1.24), this.box(0.07, 0.07, 2.7, 'log', 0, 1.6, 0)], p.x, y, p.z, p.rot || 0);
+            break;
+          }
           case 'log':
             m = this.mesh([this.box(0.42, 0.42, 1.8, { side: 'log', top: 'log_top', front: 'log_top' }, 0, 0, 0), this.box(0.2, 0.06, 0.2, 'leaves', 0.1, 0.42, 0.4)], p.x, y, p.z, p.rot || 0);
             rec.interact = 'collect'; rec.label = 'Holz sammeln'; rec.item = 'wood'; rec.amount = p.amount || 2;

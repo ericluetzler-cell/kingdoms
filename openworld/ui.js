@@ -67,6 +67,9 @@
           <div><kbd>👆</kbd><span>Rechte Seite: wischen dreht die Kamera</span></div>
           <div><kbd>🤏</kbd><span>Zwei Finger: zoomen</span></div>
           <div><kbd>✋</kbd><span>Sprechen, nehmen, öffnen</span></div>
+          <div><kbd>⚔️</kbd><span>Angreifen (halten = aufgeladener Schlag)</span></div>
+          <div><kbd>🛡️</kbd><span>Blocken – beim Bogen: Zielen</span></div>
+          <div><kbd>💨</kbd><span>Ausweichrolle</span></div>
           <div><kbd>⤒</kbd><span>Springen</span></div>
           <div><kbd>☰</kbd><span>Menü – dort kannst du die Tasten verschieben</span></div>
         </div>` : `<div class="ow-ctrls">
@@ -75,6 +78,11 @@
           <div><kbd>Shift</kbd><span>Sprinten</span></div>
           <div><kbd>Leertaste</kbd><span>Springen</span></div>
           <div><kbd>E</kbd><span>Sprechen, nehmen, öffnen</span></div>
+          <div><kbd>Linke Maus</kbd><span>Angreifen · halten = aufgeladen</span></div>
+          <div><kbd>Rechte Maus</kbd><span>Blocken · mit Bogen: Zielen</span></div>
+          <div><kbd>Q</kbd><span>Ausweichrolle</span></div>
+          <div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><span>Schwert · Bogen · Armbrust</span></div>
+          <div><kbd>R</kbd><span>Armbrust nachladen</span></div>
           <div><kbd>Rad</kbd><span>Zoomen</span></div>
           <div><kbd>Tab</kbd><span>Inventar</span></div>
           <div><kbd>M</kbd><span>Karte</span></div>
@@ -218,10 +226,11 @@
       const done = Object.keys(S.defs).filter(id => S.status(id) === 'done');
       this.inv.innerHTML = `<div class="ow-p-head"><b>Inventar</b><button class="ow-x" data-ow="close">✕</button></div>
         <div class="ow-inv-body">
-          <div class="ow-inv-grid">${items.length ? items.map(([id, n]) => { const it = OW.ITEMS[id] || { name: id, icon: '❔' }; const use = ['potion', 'bread', 'berry', 'mushroom', 'fish', 'egg'].includes(id); return `<div class="ow-slot" title="${esc(it.name)}"><span>${it.icon}</span><b>${n}</b><small>${esc(it.name)}</small>${use ? `<button class="ow-btn mini" data-ow="use" data-id="${id}">${id === 'potion' ? 'Trinken' : 'Essen'}</button>` : ''}</div>`; }).join('') : '<p class="ow-empty">Noch leer. Sammle Holz, Kräuter, Beeren und Erz.</p>'}</div>
+          <div class="ow-inv-grid">${items.length ? items.sort((a, b) => (OW.ITEMS[b[0]] && OW.ITEMS[b[0]].gear ? 1 : 0) - (OW.ITEMS[a[0]] && OW.ITEMS[a[0]].gear ? 1 : 0)).map(([id, n]) => { const it = OW.ITEMS[id] || { name: id, icon: '❔' }; const use = ['potion', 'bread', 'berry', 'mushroom', 'fish', 'egg'].includes(id); const gear = it.gear && g.combat; const on = gear && g.combat.isEquipped(id); return `<div class="ow-slot${gear ? ' gear' : ''}${on ? ' on' : ''}" title="${esc(it.name + (it.hint ? ' – ' + it.hint : ''))}"><span>${it.icon}</span>${gear ? '' : `<b>${n}</b>`}<small>${esc(it.name)}</small>${gear ? (on ? '<em>✓ angelegt</em>' : `<button class="ow-btn mini" data-ow="use" data-id="${id}">Ausrüsten</button>`) : use ? `<button class="ow-btn mini" data-ow="use" data-id="${id}">${id === 'potion' ? 'Trinken' : 'Essen'}</button>` : ''}</div>`; }).join('') : '<p class="ow-empty">Noch leer. Sammle Holz, Kräuter, Beeren und Erz.</p>'}</div>
           <div class="ow-inv-side">
             <div class="ow-stat"><span>🪙</span><b>${I.gold}</b><small>Gold</small></div>
             <div class="ow-stat"><span>🧭</span><b>${found.length}/${g.gen.ent.pois.length}</b><small>Orte entdeckt</small></div>
+            ${g.combat ? `<div class="ow-stat"><span>❤️</span><b>${Math.ceil(g.combat.pf.hp)}/${g.combat.pf.max}</b><small>Leben</small></div><div class="ow-stat"><span>⚔️</span><b>${g.enemies ? g.enemies.kills : 0}</b><small>Gegner besiegt</small></div>` : ''}
             <div class="ow-stat"><span>📜</span><b>${done.length}/${Object.keys(S.defs).length}</b><small>Aufgaben erledigt</small></div>
             <h4>Aufgaben</h4>
             ${Object.entries(S.defs).filter(([id]) => S.status(id) !== 'new').map(([id, d]) => `<div class="ow-qlog ${S.status(id)}"><b>${S.status(id) === 'done' ? '✓ ' : ''}${esc(d.title)}</b>${S.status(id) === 'active' ? `<span>${esc(S.step(id).text)}${S.progress(S.step(id))}</span>` : ''}</div>`).join('') || '<p class="ow-empty">Noch keine.</p>'}
@@ -267,6 +276,12 @@
       // Punkte
       const dot = (x, z, color, r = 2.4) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x - player.pos.x, z - player.pos.z, r / scale * 2, 0, Math.PI * 2); ctx.fill(); };
       for (const n of this.g.pop.npcs) if (!n.hidden && Math.abs(n.pos.x - player.pos.x) < 50 && Math.abs(n.pos.z - player.pos.z) < 50) dot(n.pos.x, n.pos.z, this.g.story.markFor(n) ? '#ffd36a' : '#f1ebdd', 1.6);
+      // Gegner: rot, wenn sie angreifen
+      const E = this.g.enemies;
+      if (E) {
+        for (const e of E.active) if (e.alive && Math.abs(e.pos.x - player.pos.x) < 50 && Math.abs(e.pos.z - player.pos.z) < 50) dot(e.pos.x, e.pos.z, e.target ? '#ff3b2e' : '#b8604a', e.boss ? 3.6 : 2.2);
+        if (E.dragon && E.dragon.alive) dot(E.dragon.pos.x, E.dragon.pos.z, '#ff3b2e', 4.5);
+      }
       ctx.restore();
       // Ziele am Rand
       for (const t of targets) {
@@ -312,6 +327,8 @@
       // entdeckte Orte
       ctx.font = '16px sans-serif';
       for (const p of g.gen.ent.pois) if (g.story.found.has(p.id)) ctx.fillText(p.landmark ? '🏰' : '⭐', p.x * k, p.z * k);
+      // Lager und Reviere der Gegner (nur, wo man schon war)
+      if (g.enemies) { ctx.font = '15px sans-serif'; const IC = { camp: '⛺', camp_boss: '⛺', goblin: '👺', wolf: '🐺', wolf_boss: '🐺', troll: '🪨', trollking: '👑', skeleton: '💀', merc: '⚔️', dragon: '🐉' }; for (const m of g.enemies.markers()) if (seen(m.x, m.z) || m.kind === 'dragon') { ctx.fillText(IC[m.kind] || '⚔️', m.x * k, m.z * k); if (m.boss) { ctx.strokeStyle = '#ff5a3a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(m.x * k, m.z * k, 12, 0, 7); ctx.stroke(); } } }
       // Ziele
       for (const t of g.questTargets()) { ctx.fillStyle = '#ffd36a'; ctx.beginPath(); ctx.arc(t.x * k, t.z * k, 8, 0, 7); ctx.fill(); ctx.fillStyle = '#3a2a10'; ctx.font = 'bold 11px sans-serif'; ctx.fillText(t.sym || '!', t.x * k, t.z * k + 1); }
       // Spieler
@@ -320,7 +337,7 @@
       ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(7, 8); ctx.lineTo(0, 4); ctx.lineTo(-7, 8); ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.restore();
-      this.map.querySelector('.ow-map-legend').innerHTML = `<span>➤ Du</span><span><i class="dot"></i> Aufgabe</span><span>⭐ Verborgener Ort</span><span>🏰 Wahrzeichen</span><span>${g.story.found.size}/${g.gen.ent.pois.length} entdeckt</span>`;
+      this.map.querySelector('.ow-map-legend').innerHTML = `<span>➤ Du</span><span><i class="dot"></i> Aufgabe</span><span>⭐ Verborgener Ort</span><span>🏰 Wahrzeichen</span><span>⛺ Lager · 🐉 Boss</span><span>${g.story.found.size}/${g.gen.ent.pois.length} entdeckt</span>`;
     }
 
     // ---------- Pausenmenü ----------

@@ -24,7 +24,7 @@
     return { ...B, icon: b === 'fort' ? '#castle' : '#b-' + b, where: B.coast ? 'an der Küste' : B.on.length >= 5 ? 'überall' : B.on.map(t => K.TERRAIN[t].name).join(', ') + (B.ore ? ' oder ⛏️ Erz' : '') };
   }
   const newSeed = () => (Math.random() * 2 ** 32) >>> 0;
-  const APP_VERSION = '41';
+  const APP_VERSION = '42';
   const NET_V = 5;
   // nur zum Testen: mit ?debug in der Adresse ist der Spielzustand in der Konsole erreichbar
   const DEBUG = new URLSearchParams(location.search).has('debug');
@@ -3464,6 +3464,14 @@
   // ---------- Was ist neu? ----------
   // Nach jedem Update erscheint einmal ein Fenster mit den Neuigkeiten (neueste zuerst).
   const CHANGELOG = [
+    { v: '42', title: 'Open World: Kampf, Monster und ein Drache', items: [
+      '⚔️ Echtes Kampfsystem in der 3D-Welt: Schwert, Bogen und Armbrust (Tasten 1–3). Klicken für schnelle Hiebe und Kombos, gedrückt halten für einen aufgeladenen Schlag, der jede Deckung bricht. Rechte Maustaste blockt mit dem Schild – im richtigen Moment gibt es eine Parade. Q rollt aus der Gefahr.',
+      '🏹 Mit Bogen und Armbrust zielst du über die Schulter (rechte Maustaste). Je weiter der Bogen gespannt ist, desto härter der Treffer; die Armbrust trifft sehr hart, muss aber nachgeladen werden (R). Kopftreffer zählen mehr.',
+      '👹 Die Welt ist nicht mehr friedlich: Banditenlager abseits der Straßen, Goblins im Wald, Wolfsrudel, Trolle in den Bergen, nachts Skelette an der Ruine und ein Söldnertrupp des Schwarzen Banners. Gegner umkreisen dich, blocken, fliehen, rufen ihre Gruppe und schießen aus der Deckung.',
+      '👑 Bosse mit eigenen Angriffen: der Räuberhauptmann (Wirbelschlag, Ansturm, ruft Verstärkung), der Trollkönig (Felsbrocken, Stampfen, Raserei), der Leitwolf – und ein Drache, der fliegt, im Tiefflug Feuer speit, landet und manchmal das Dorf angreift. Auch Banditen überfallen das Dorf.',
+      '🎒 Beute: Gold, Pfeile, Tränke und Ausrüstung – Langschwert, Zweihänder, Streitaxt, Speer, Ketten- und Plattenrüstung, Eisenschild. Im Inventar ausrüsten. Essen und Tränke heilen. Wer fällt, erwacht im Dorf.',
+      '📱 Alles geht auch auf Handy und Tablet: Angriff, Blocken/Zielen, Ausweichen und Waffenwechsel als große Tasten, mit Zielhilfe.',
+    ] },
     { v: '41', title: 'Open World auf Handy und Tablet', items: [
       '📱 Die 3D-Welt läuft jetzt auch auf Handy und iPad – komplett mit dem Daumen: links den Joystick, rechts wischen für die Kamera, mit zwei Fingern zoomen. Alles gleichzeitig.',
       '🕹️ Große Tasten für Springen, Nehmen und Sprechen, Sprinten (oder den Joystick weit ziehen), Menü, Inventar und Karte. Im Menü kannst du alle Tasten verschieben und größer oder kleiner machen.',

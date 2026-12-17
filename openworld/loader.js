@@ -8,7 +8,7 @@
   const me = document.currentScript;
   const V = (me && /[?&]v=([^&]+)/.exec(me.src) || [])[1] || '1';
   const BASE = me ? me.src.replace(/loader\.js.*$/, '') : 'openworld/';
-  const FILES = ['noise', 'blocks', 'textures', 'mesher', 'world', 'structures', 'worldgen', 'sky', 'character', 'player', 'npc', 'entities', 'trees', 'quests', 'ui', 'sound', 'touch', 'game'];
+  const FILES = ['noise', 'blocks', 'textures', 'mesher', 'world', 'structures', 'worldgen', 'sky', 'character', 'player', 'npc', 'entities', 'trees', 'quests', 'ui', 'sound', 'touch', 'combat', 'enemies', 'game'];
   const THREE_URLS = ['https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js', 'https://unpkg.com/three@0.170.0/build/three.module.min.js'];
   const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* egal */ } } };
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);

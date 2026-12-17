@@ -128,6 +128,9 @@
       this.touch = new OW.Touch(this, this.root);
       this.story = new OW.Story(this, saved && saved.story);
       this.story.check();
+      // Kampf und Gegner
+      this.combat = new OW.Combat(this, saved && saved.combat);
+      this.enemies = new OW.Enemies(this, saved && saved.enemies);
       // Truhen und Requisiten, die schon geleert sind
       if (saved) {
         for (const i of saved.chests || []) { const c = this.things.chests[i]; if (c) { c.opened = true; c.open = -1.75; } }
@@ -167,7 +170,7 @@
       if (old) { this.player.pos.copy(old.pos); this.player.yaw = old.yaw; }
       this.sword = sword;
     }
-    equipSword() { this.makePlayer(this.player.pos, true); this.changed(); }
+    equipSword() { if (this.combat) this.combat.equipItem(this.inv.has('sword') ? 'sword' : 'w_longsword'); this.sword = true; this.changed(); }
 
     // ---------- Pausen, Panels ----------
     resume() {
@@ -214,6 +217,8 @@
       if (!this.bootOk && ++this.frames > 40) { this.bootOk = true; store.del(BOOT_KEY); if (this.safe) setTimeout(() => ui.toast('🛟 Sicherer Grafikmodus: weniger Details, weil das Laden zuletzt abgebrochen ist. Im Menü kannst du die Grafik wieder erhöhen.'), 1500); }
       if (this.touch) this.touch.update({ play: !this.paused, dialog: !!ui.dlgState, combat: !!this.combat, weapon: this.combat ? this.combat.weaponKind() : 'melee', target: !!this.target, army: !!(this.war && this.war.army.length) });
       if (this.paused) { I.endFrame(); this.render(); return; }
+      // Trefferpause: ein kurzer Ruck bei harten Treffern
+      if (this.combat && this.combat.hitstop > 0) { this.combat.hitstop -= dt; dt *= 0.12; }
       this.t += dt;
       // FPS-Messung (bei Ruckeln Tipp geben)
       const F = this.fps; F.n++; F.t += dt;
@@ -236,6 +241,7 @@
 
       if (this.boost > 0) this.boost -= dt;
       P.speedMul = this.boost > 0 ? 1.35 : 1;
+      if (this.combat) this.combat.control(dt, I, !!ui.dlgState);
       P.update(dt, I, this.camRig.yaw, ui);
       for (const e of P.events) {
         if (e === 'step') { const id = this.world.surfaceBlock(P.pos.x, P.pos.z, P.pos.y + 0.3); const d = OW.BLOCKS[id]; this.sound.play('step', d && d.sound); }
@@ -243,6 +249,8 @@
       }
       P.events.length = 0;
       this.pop.update(dt, this.sky.hour, P);
+      if (this.enemies) this.enemies.update(dt);
+      if (this.combat) this.combat.update(dt);
       this.things.update(dt, this.t, P);
       this.updateBits(dt);
 
@@ -262,6 +270,8 @@
       this.camRig.update(dt, I, focus, P.vel, this.world, this.indoor || this.cave);
       this.sky.update(dt, P.pos, this.camera, this.camRig.dist * Math.sin(this.camRig.pitch));
       this.world.update(dt, this.camera, P.visualPos);
+      if (this.combat) this.combat.overlay(dt);
+      this.sound.ear = P.pos;
       this.trees.update(P.pos);
       this.renderer.toneMappingExposure = this.sky.exposure || 1.05;
       // Durchblick nur, wenn wirklich etwas zwischen Kamera und Figur steht
@@ -576,9 +586,13 @@
     }
     useItem(id) {
       if (!this.inv.has(id)) return;
+      const it = OW.ITEMS[id];
+      if (it && it.gear) { this.combat.equipItem(id); return; }
       this.inv.take(id, 1);
-      if (id === 'potion') { this.sound.play('drink'); this.ui.toast('🧪 Ihr fühlt Euch stark und leicht. Eine Weile lauft Ihr schneller!'); this.boost = 60; }
-      else { this.sound.play('eat'); this.ui.toast(`${OW.ITEMS[id].icon} Lecker!`); }
+      const heal = { potion: 60, bread: 25, fish: 20, berry: 6, mushroom: 10, egg: 8 }[id] || 0;
+      if (heal && this.combat) this.combat.heal(heal);
+      if (id === 'potion') { this.sound.play('drink'); this.ui.toast('🧪 Ihr fühlt Euch stark und leicht: +60 Leben, und eine Weile lauft Ihr schneller!'); this.boost = 60; }
+      else { this.sound.play('eat'); this.ui.toast(`${it.icon} Lecker! +${heal} Leben`); }
     }
     fadeTo(fn) {
       const f = this.root.querySelector('.ow-fade');
@@ -637,6 +651,7 @@
       const data = {
         v: 1, pos: { x: P.pos.x, y: P.pos.y + 0.05, z: P.pos.z, yaw: P.yaw }, cam: { yaw: this.camRig.yaw, pitch: this.camRig.pitch, want: this.camRig.want },
         time: this.sky.time, inv: this.inv.toJSON(), story: this.story.toJSON(), sword: this.sword,
+        combat: this.combat && this.combat.toJSON(), enemies: this.enemies && this.enemies.toJSON(),
         chests: this.things.chests.map((c, i) => c.opened ? i : -1).filter(i => i >= 0),
         props: this.things.props.filter(p => p.gone).map(p => this.gen.ent.props.indexOf(p.p)),
         blocks: [...this.changes.values()], fog: fog.join(''),
@@ -681,6 +696,7 @@
         document.removeEventListener('pointerlockchange', this.onLock);
         document.removeEventListener('visibilitychange', this.onVis);
         window.removeEventListener('resize', this.onResize);
+        this.enemies && this.enemies.dispose(); this.combat && this.combat.dispose();
         this.pop && this.pop.dispose(); this.things && this.things.dispose(); this.sky && this.sky.dispose(); this.world && this.world.dispose();
         this.trees && this.trees.dispose();
         if (this.rt) { this.rt.depthTexture.dispose(); this.rt.dispose(); }

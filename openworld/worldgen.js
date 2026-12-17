@@ -686,6 +686,44 @@
       gen.ent.regions.push({ name: wname, x: x0, z: z0, r: 14, kind: 'poi' });
     }
 
+    // ---------- Lager der Banditen und Reviere der Monster (eigener Zufall: bestehende Welten bleiben gleich) ----------
+    {
+      const r2 = rng(seed + 777);
+      const camps = gen.ent.camps = [];
+      const far = (x, z, d0 = rv + 40) => Math.hypot(x - V[0], z - V[1]) > d0 && Math.hypot(x - C[0], z - C[1]) > 52 && Math.hypot(x - M[0], z - M[1]) > 26 && Math.hypot(x - LK[0], z - LK[1]) > LR + 10;
+      const used = [];
+      const free = (x, z, d) => used.every(u => Math.hypot(u[0] - x, u[1] - z) > d);
+      const flat = (x, z, rad, maxD = 2) => {
+        x = Math.round(x); z = Math.round(z);
+        if (x < rad + 6 || z < rad + 6 || x >= SX - rad - 6 || z >= SZ - rad - 6) return false;
+        let lo = 1e9, hi = -1e9;
+        for (let dz = -rad; dz <= rad; dz++) for (let dx = -rad; dx <= rad; dx++) {
+          const k = (z + dz) * SX + x + dx;
+          if (gen.occ[k] >= 2 || gen.zone[k] === 3 || gen.zone[k] === 5 || H[k] <= WL) return false;
+          lo = Math.min(lo, H[k]); hi = Math.max(hi, H[k]);
+        }
+        return hi - lo <= maxD;
+      };
+      // zwei Banditenlager abseits der Wege
+      for (let tries = 0; tries < 400 && camps.length < 2; tries++) {
+        const rd = roads[Math.floor(r2() * roads.length)], i = Math.floor(r2() * rd.pts.length), p = rd.pts[i], q = rd.pts[Math.min(rd.pts.length - 1, i + 2)];
+        const tx = q[0] - p[0], tz = q[1] - p[1], tl = Math.hypot(tx, tz) || 1, side = r2() < 0.5 ? 1 : -1, off = 11 + r2() * 8;
+        const x = Math.round(p[0] - tz / tl * off * side), z = Math.round(p[1] + tx / tl * off * side);
+        if (!far(x, z, rv + 30 + camps.length * 10) || !free(x, z, 70) || !flat(x, z, 5, 2)) continue;
+        used.push([x, z]);
+        clearing(x, z, 9);
+        const y = H[z * SX + x] + 1;
+        const name = camps.length ? 'Räuberlager' : 'Banditenlager';
+        camps.push({ x: x + 0.5, z: z + 0.5, y, kind: 'bandit', boss: camps.length === 0, name });
+        gen.ent.props.push({ type: 'campfire', x: x + 0.5, y, z: z + 0.5 });
+        for (let t = 0; t < 3; t++) { const a = t * 2.1 + r2(); gen.ent.props.push({ type: 'tent', x: x + 0.5 + Math.cos(a) * 4.6, y: null, z: z + 0.5 + Math.sin(a) * 4.6, rot: -a + Math.PI / 2, color: ['#a8875a', '#8a6a4a', '#9a7a5a'][t] }); }
+        gen.ent.props.push({ type: 'woodpile', x: x + 0.5 + 2.6, y: null, z: z + 0.5 - 2.4 });
+        gen.ent.chests.push({ x: x + 0.5 - 2.2, y, z: z + 0.5 + 2.4, facing: 0, loot: { gold: 18, item: 'potion' }, guarded: true });
+        gen.ent.regions.push({ name, x, z, r: 13, kind: 'camp' });
+      }
+      gen.ent.campUsed = used;
+    }
+
     // ---------- Pflanzen und Bäume ----------
     await tick(0.62, 'Wälder wachsen…');
     const treeAt = new Uint8Array(N);
@@ -931,6 +969,40 @@
     for (let i = 0; i < 3; i++) gen.ent.animals.push({ kind: 'pig', x: farmC[0] + (rnd() - 0.5) * 20, z: farmC[1] - 26 + rnd() * 6, zone: { x: farmC[0], z: farmC[1] - 26, r: 10 } });
     for (let i = 0; i < 6; i++) { const a = rnd() * 6.28; const p = [giant[0] + Math.cos(a) * 30, giant[1] - 30 + Math.sin(a) * 30]; gen.ent.animals.push({ kind: i < 4 ? 'deer' : 'rabbit', x: p[0], z: p[1], zone: { x: p[0], z: p[1], r: 26 } }); }
     gen.ent.animals.push({ kind: 'dog', x: V[0] + 3, z: V[1] + 3, zone: { x: V[0], z: V[1], r: 25 } });
+
+    // Reviere der Monster (nach den Wäldern, damit Goblins im Wald hausen)
+    {
+      const r2 = rng(seed + 778), used = gen.ent.campUsed.slice(), lairs = gen.ent.lairs = [];
+      const far = (x, z, d0) => Math.hypot(x - V[0], z - V[1]) > d0 && Math.hypot(x - C[0], z - C[1]) > 52 && Math.hypot(x - M[0], z - M[1]) > 26 && Math.hypot(x - LK[0], z - LK[1]) > LR + 10;
+      const free = (x, z, d) => used.every(u => Math.hypot(u[0] - x, u[1] - z) > d);
+      const flat = (x, z, rad, maxD) => {
+        if (x < rad + 6 || z < rad + 6 || x >= SX - rad - 6 || z >= SZ - rad - 6) return false;
+        let lo = 1e9, hi = -1e9;
+        for (let dz = -rad; dz <= rad; dz++) for (let dx = -rad; dx <= rad; dx++) {
+          const k = (z + dz) * SX + x + dx;
+          if (gen.occ[k] >= 2 || gen.zone[k] === 3 || gen.zone[k] === 5 || H[k] <= WL) return false;
+          lo = Math.min(lo, H[k]); hi = Math.max(hi, H[k]);
+        }
+        return hi - lo <= maxD;
+      };
+      const pickSpot = (test, d0, n, kind, rad = 3) => {
+        for (let tries = 0, got = 0; tries < 700 && got < n; tries++) {
+          const x = 10 + Math.floor(r2() * (SX - 20)), z = 10 + Math.floor(r2() * (SZ - 20)), k = z * SX + x;
+          if (!far(x, z, d0) || !free(x, z, 45) || !test(k, x, z) || !flat(x, z, rad, 3)) continue;
+          used.push([x, z]); got++;
+          lairs.push({ kind, x: x + 0.5, z: z + 0.5, y: H[k] + 1 });
+        }
+      };
+      pickSpot(k => gen.zone[k] === 1, rv + 35, 3, 'goblin');
+      pickSpot(k => gen.zone[k] === 1 || gen.zone[k] === 0, rv + 45, 2, 'wolf');
+      pickSpot(k => H[k] > WL + 14, rv + 55, 2, 'troll', 2);
+      const lr = gen.ent.regions.find(r => r.kind === 'lair');
+      const ruin = gen.ent.pois.find(p => p.id === 'ruin' || p.id === 'ruins');
+      if (ruin) lairs.push({ kind: 'skeleton', x: ruin.x, z: ruin.z, y: ruin.y });
+      if (lr) lairs.push({ kind: cfg.lair === 'trolls' ? 'trollking' : cfg.lair === 'wolves' ? 'wolf' : 'dragon', x: lr.x + 0.5, z: lr.z + 6.5, y: H[(lr.z + 6) * SX + lr.x] + 1, boss: true });
+      if (!lairs.some(l => l.kind === 'dragon')) pickSpot(k => H[k] > WL + 18, rv + 80, 1, 'dragon', 2);
+      if (!lairs.some(l => l.kind === 'trollking')) { const t = lairs.find(l => l.kind === 'troll'); if (t) t.kind = 'trollking'; }
+    }
 
     // Startpunkt: auf der Südstraße, mit Blick aufs Dorf
     const sp = at(2, rv + 8);

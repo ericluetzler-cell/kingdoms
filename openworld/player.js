@@ -116,13 +116,16 @@
       const wasSwim = this.swim;
       this.swim = feetBlock === OW.B.WATER && W.get(Math.floor(this.pos.x), Math.floor(this.pos.y + 0.1), Math.floor(this.pos.z)) === OW.B.WATER;
       if (this.swim && !wasSwim) this.events.push('splash');
-      this.sprint = !this.frozen && (input.down('ShiftLeft', 'ShiftRight') || input.touchSprint) && ml > 0 && !this.swim;
-      const maxV = (this.swim ? 2.6 : this.sprint ? 7.6 : 4.4 * analog) * (this.speedMul || 1);
+      this.sprint = !this.frozen && (input.down('ShiftLeft', 'ShiftRight') || input.touchSprint) && ml > 0 && !this.swim && !this.noSprint;
+      const maxV = (this.swim ? 2.6 : this.sprint ? 7.6 : 4.4 * analog) * (this.speedMul || 1) * (this.moveMul || 1);
       const acc = this.grounded || this.swim ? 16 : 5;
       const k = 1 - Math.exp(-acc * dt);
       this.vel.x += (mx * maxV - this.vel.x) * k;
       this.vel.z += (mz * maxV - this.vel.z) * k;
-      if (ml > 0) this.yaw = Math.atan2(mx, mz);
+      // Kampf: Ausweichrolle und Vorwärtsschritt im Schlag, Blick zum Gegner
+      if (this.dash) { this.vel.x = this.dash.x; this.vel.z = this.dash.z; }
+      if (this.yawLock != null) this.yaw = this.yawLock;
+      else if (ml > 0) this.yaw = Math.atan2(mx, mz);
 
       // Springen (kurz nach dem Verlassen einer Kante geht es noch)
       this.coyote = this.grounded ? 0.12 : Math.max(0, this.coyote - dt);
@@ -195,7 +198,7 @@
       const fig = this.fig;
       fig.root.position.set(this.pos.x, this.pos.y + this.stepOffset + this.groundOff - (this.swim ? 0.25 : 0), this.pos.z);
       if (this.swim) fig.setAction('swim'); else if (fig.action === 'swim') fig.setAction('idle');
-      fig.update(dt, { speed: this.speed, grounded: this.grounded || this.swim, vy: this.vel.y, sprint: this.sprint, yaw: this.yaw, lookAround: true });
+      fig.update(dt, { speed: this.speed, grounded: this.grounded || this.swim, vy: this.vel.y, sprint: this.sprint, yaw: this.yaw, lookAround: !this.stance, stance: this.stance, turnFast: this.yawLock != null });
       fig.blob.visible = !this.swim;
       if (fig.blob.visible) {
         const g0 = W.ground(this.pos.x, this.pos.z, this.pos.y + 0.2), g = W.visualY(this.pos.x, g0, this.pos.z);
@@ -221,20 +224,30 @@
       this.yaw = 0; this.pitch = 0.9; this.dist = 21; this.want = 21;
       this.target = null;
       this.lead = new THREE.Vector3();
+      // Kampf: aim = über die Schulter zielen (0..1), shake = Wackeln, big = großer Gegner (weiter raus), foe = Gegner mit ins Bild
+      this.aim = 0; this.aiming = false; this.aimPitch = 0.08; this.shake = 0; this.big = 0; this.bigK = 0; this.foe = null; this.foeK = 0;
     }
     update(dt, input, focus, vel, world, indoor) {
-      const sens = 0.0026 * (input.sens || 1);
+      const sens = 0.0026 * (input.sens || 1) * (this.aiming ? 0.6 : 1);
       this.yaw -= input.dx * sens;
-      this.pitch = clamp(this.pitch + input.dy * sens * (input.invertY ? -1 : 1), 0.32, 1.38);
+      if (this.aiming) this.aimPitch = clamp(this.aimPitch - input.dy * sens * (input.invertY ? -1 : 1), -0.55, 0.75);
+      else this.pitch = clamp(this.pitch + input.dy * sens * (input.invertY ? -1 : 1), 0.32, 1.38);
+      this.aim += ((this.aiming ? 1 : 0) - this.aim) * (1 - Math.exp(-dt * 10));
+      this.bigK += (this.big - this.bigK) * (1 - Math.exp(-dt * 2));
       if (input.down('ArrowLeft')) this.yaw += dt * 2;
       if (input.down('ArrowRight')) this.yaw -= dt * 2;
       if (input.wheel) this.want = clamp(this.want * Math.exp(input.wheel * 0.0011), 7, 36);
-      const wantD = indoor ? Math.min(this.want, 15) : this.want;
+      // große Gegner (Troll, Drache): Kamera zieht von selbst weiter heraus
+      const wantD = (indoor ? Math.min(this.want, 15) : this.want) * (1 + Math.max(0, this.bigK - 1) * 0.28);
       this.dist += (wantD - this.dist) * (1 - Math.exp(-dt * 6));
       const goal = focus.clone().add(new THREE.Vector3(0, 1.1, 0));
       // leicht vorausschauen in Laufrichtung
       this.lead.lerp(new THREE.Vector3(vel.x, 0, vel.z).multiplyScalar(0.22), 1 - Math.exp(-dt * 2.5));
       goal.add(this.lead);
+      // im Kampf: Blick etwas zum Gegner hin, damit beide im Bild sind
+      this.foeK += ((this.foe ? 1 : 0) - this.foeK) * (1 - Math.exp(-dt * 3));
+      if (this.foe) this.foeP = this.foe.clone();
+      if (this.foeP && this.foeK > 0.01) { const d = this.foeP.clone().sub(focus); d.y = 0; const l = d.length(); if (l < 30) goal.addScaledVector(d, Math.min(0.35, 4 / Math.max(l, 1)) * this.foeK * Math.min(1, l / 3)); }
       if (!this.target) this.target = goal.clone();
       const kx = 1 - Math.exp(-dt * 9), ky = 1 - Math.exp(-dt * 6);
       this.target.x += (goal.x - this.target.x) * kx; this.target.z += (goal.z - this.target.z) * kx; this.target.y += (goal.y - this.target.y) * ky;
@@ -254,8 +267,21 @@
         pos.y += this.lift;
         const g = world.ground(pos.x, pos.z) + 1.5; if (pos.y < g) pos.y = g;
       }
+      let look = this.target;
+      // Zielen: über die rechte Schulter, Blick in Richtung der Kamera
+      if (this.aim > 0.01) {
+        const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), cpA = Math.cos(this.aimPitch), spA = Math.sin(this.aimPitch);
+        const sh = new THREE.Vector3(focus.x + Math.cos(this.yaw) * 1.05, focus.y + 1.85, focus.z - Math.sin(this.yaw) * 1.05);
+        const d = new THREE.Vector3(fx * cpA, spA, fz * cpA);
+        const ap = sh.clone().addScaledVector(d, -5.6);
+        const al = sh.clone().addScaledVector(d, 30);
+        const k = this.aim * this.aim * (3 - 2 * this.aim);
+        pos.lerp(ap, k);
+        look = this.target.clone().lerp(al, k);
+      }
+      if (this.shake > 0) { const s = this.shake * this.shake * 0.5; pos.x += (Math.random() - 0.5) * s; pos.y += (Math.random() - 0.5) * s; pos.z += (Math.random() - 0.5) * s; }
       this.cam.position.copy(pos);
-      this.cam.lookAt(this.target);
+      this.cam.lookAt(look);
     }
   }
 

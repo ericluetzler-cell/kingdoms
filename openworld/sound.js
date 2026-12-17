@@ -39,7 +39,7 @@
       if (window.Sound && Sound.sfx !== this.on) Sound.toggleSfx();
       if (this.master) this.master.gain.value = this.on ? 0.8 : 0;
     }
-    env(g, t, a, peak, d) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
+    env(g, t, a, peak, d) { peak = Math.max(0.0002, peak * (this.vm == null ? 1 : this.vm)); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
     burst(t, dur, type, freq, vol, q = 1, rate = 1) {
       const c = this.ctx, s = c.createBufferSource(); s.buffer = this.noise; s.playbackRate.value = rate;
       const f = c.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
@@ -52,10 +52,48 @@
       const g = c.createGain(); this.env(g, t, 0.01, vol, dur);
       o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.05);
     }
-    play(name, surface) {
+    play(name, surface, pos) {
       if (!this.on || !this.ensure()) return;
       const t = this.ctx.currentTime + 0.005, r = Math.random;
+      // Geräusche in der Welt werden mit der Entfernung leiser
+      this.vm = 1;
+      if (pos && this.ear) { const d = Math.hypot(pos.x - this.ear.x, pos.z - this.ear.z); if (d > 55) return; this.vm = Math.max(0.05, 1 - d / 55); }
       switch (name) {
+        // ---------- Kampf ----------
+        case 'swing': this.burst(t, 0.16, 'bandpass', 900 + r() * 500, 0.32, 1.6, 1.4); break;
+        case 'swingHeavy': this.burst(t, 0.3, 'bandpass', 520 + r() * 200, 0.42, 1.3, 0.9); this.tone(t, 160, 70, 0.25, 0.05, 'sawtooth'); break;
+        case 'whiff': this.burst(t + 0.05, 0.08, 'highpass', 2600, 0.06); break;
+        case 'hit': this.burst(t, 0.12, 'lowpass', 900, 0.55); this.tone(t, 180, 70, 0.12, 0.2, 'triangle'); break;
+        case 'hitArmor': this.tone(t, 1900 + r() * 400, 1300, 0.22, 0.12, 'square'); this.tone(t, 2900 + r() * 300, 2400, 0.18, 0.06, 'triangle'); this.burst(t, 0.1, 'bandpass', 3000, 0.35, 2); break;
+        case 'hurt': this.burst(t, 0.15, 'lowpass', 700, 0.6); this.tone(t, 240, 120, 0.2, 0.14, 'sawtooth'); break;
+        case 'block': this.tone(t, 900, 600, 0.14, 0.12, 'square'); this.burst(t, 0.16, 'bandpass', 1400, 0.4, 1.5); this.tone(t, 140, 90, 0.12, 0.2, 'triangle'); break;
+        case 'parry': this.tone(t, 2400, 2200, 0.5, 0.14, 'triangle'); this.tone(t, 3600, 3300, 0.4, 0.07, 'sine'); this.burst(t, 0.08, 'highpass', 4000, 0.4); break;
+        case 'guardbreak': this.tone(t, 300, 80, 0.4, 0.2, 'sawtooth'); this.burst(t, 0.3, 'lowpass', 500, 0.6); break;
+        case 'dodge': this.burst(t, 0.22, 'lowpass', 600, 0.22, 0.8, 0.8); break;
+        case 'charge': this.tone(t, 180, 420, 0.75, 0.05, 'sawtooth'); break;
+        case 'draw': this.tone(t, 300, 520, 0.5, 0.035, 'triangle'); this.burst(t, 0.4, 'bandpass', 2200, 0.05, 4); break;
+        case 'bow': this.tone(t, 220, 90, 0.18, 0.18, 'triangle'); this.burst(t, 0.12, 'highpass', 2400, 0.2); break;
+        case 'xbow': this.tone(t, 160, 60, 0.12, 0.3, 'square'); this.burst(t, 0.18, 'bandpass', 1600, 0.5, 1.2); break;
+        case 'reload': for (let k = 0; k < 5; k++) this.tone(t + k * 0.22, 900 + k * 80, 0, 0.04, 0.06, 'square'); break;
+        case 'loaded': this.tone(t, 700, 500, 0.08, 0.14, 'square'); this.burst(t, 0.06, 'highpass', 3000, 0.2); break;
+        case 'thunk': this.tone(t, 220, 120, 0.08, 0.14, 'triangle'); this.burst(t, 0.06, 'lowpass', 900, 0.2); break;
+        case 'die': this.tone(t, 220, 90, 0.5, 0.12, 'sawtooth'); this.burst(t + 0.25, 0.25, 'lowpass', 300, 0.5); break;
+        case 'fall': this.tone(t, 300, 60, 1.2, 0.12, 'sawtooth'); this.burst(t + 0.4, 0.4, 'lowpass', 250, 0.6); break;
+        case 'bones': for (let k = 0; k < 6; k++) this.tone(t + k * 0.05 + r() * 0.03, 1200 + r() * 900, 0, 0.04, 0.08, 'square'); break;
+        case 'coin': this.tone(t, 1800, 0, 0.08, 0.08, 'square'); this.tone(t + 0.06, 2400, 0, 0.16, 0.07, 'square'); break;
+        case 'equip': this.burst(t, 0.1, 'bandpass', 2600, 0.25, 3); this.tone(t + 0.05, 1200, 900, 0.1, 0.06, 'square'); break;
+        case 'tired': this.tone(t, 260, 180, 0.3, 0.06, 'triangle'); break;
+        case 'slam': this.tone(t, 90, 35, 0.6, 0.45, 'sine'); this.burst(t, 0.5, 'lowpass', 300, 0.8); break;
+        case 'roar': this.tone(t, 110, 70, 1.3, 0.22, 'sawtooth'); this.tone(t, 165, 90, 1.2, 0.12, 'square'); this.burst(t, 1.2, 'lowpass', 500, 0.4, 0.7, 0.6); break;
+        case 'growl': this.tone(t, 120, 90, 0.5, 0.1, 'sawtooth'); this.burst(t, 0.4, 'lowpass', 400, 0.15, 1, 0.6); break;
+        case 'howl': this.tone(t, 420, 680, 0.6, 0.08, 'sine'); this.tone(t + 0.6, 680, 520, 1.2, 0.08, 'sine'); break;
+        case 'shout': for (let k = 0; k < 2; k++) this.tone(t + k * 0.14, 260 + r() * 80, 200, 0.12, 0.08, 'sawtooth'); break;
+        case 'goblin': for (let k = 0; k < 3; k++) this.tone(t + k * 0.08, 700 + r() * 300, 500, 0.07, 0.06, 'square'); break;
+        case 'horn': this.tone(t, 196, 196, 1.4, 0.16, 'sawtooth'); this.tone(t, 294, 294, 1.4, 0.06, 'triangle'); break;
+        case 'fire': this.burst(t, 0.7, 'lowpass', 900, 0.4, 0.7, 0.7); this.burst(t, 0.6, 'highpass', 2800, 0.12); break;
+        case 'flap': this.burst(t, 0.3, 'lowpass', 260, 0.5, 0.8, 0.6); break;
+        case 'warn': this.tone(t, 880, 0, 0.1, 0.06, 'square'); break;
+        case 'levelup': [0, 4, 7, 12].forEach((n, k) => this.tone(t + k * 0.08, 523 * Math.pow(2, n / 12), 0, 0.4, 0.08, 'triangle')); break;
         case 'step': {
           const S = { grass: ['lowpass', 900, 0.16, 0.09], stone: ['bandpass', 1800, 0.13, 0.05], wood: ['bandpass', 600, 0.2, 0.07], sand: ['highpass', 1500, 0.1, 0.08], snow: ['lowpass', 1300, 0.2, 0.12], water: ['bandpass', 1200, 0.15, 0.12] }[surface || 'grass'] || ['lowpass', 900, 0.16, 0.09];
           this.burst(t, S[3], S[0], S[1] * (0.85 + r() * 0.3), S[2], 1.2, 0.8 + r() * 0.4);
