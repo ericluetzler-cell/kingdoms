@@ -171,6 +171,7 @@
       this.story.check();
       // Kampf und Gegner
       this.combat = new OW.Combat(this, saved && saved.combat);
+      this.refreshLook();
       this.enemies = new OW.Enemies(this, saved && saved.enemies);
       this.kingdoms = OW.Kingdoms ? new OW.Kingdoms(this, saved && saved.kingdoms) : null;
       // Truhen und Requisiten, die schon geleert sind
@@ -230,6 +231,20 @@
       if (old) { this.player.pos.copy(old.pos); this.player.yaw = old.yaw; }
       this.sword = sword;
     }
+    // Rüstung sichtbar machen: Figur mit den angelegten Teilen neu bauen
+    refreshLook() {
+      const P = this.player; if (!P || !this.combat) return;
+      const old = P.fig, IT = OW.Items, eq = this.combat.eq || {};
+      const gear = {};
+      for (const s of IT.ARMOR_SLOTS) { const it = eq[s]; if (it) gear[s] = { mat: IT.BASES[it.b].mat, set: it.s || null, r: it.r }; }
+      const fig = OW.Character.createHuman('player', OW.Noise.rng(7), this.cfg.realmColor, { sword: this.sword, female: this.cfg.female, gear });
+      fig.yaw = old.yaw; fig.root.position.copy(old.root.position); fig.root.rotation.copy(old.root.rotation);
+      this.scene.remove(old.root); old.dispose();
+      this.scene.add(fig.root);
+      P.fig = fig;
+      this.combat.pf.fig = fig;
+      this.combat.applyGear();
+    }
     equipSword() { if (this.combat) this.combat.equipItem(this.inv.has('sword') ? 'sword' : 'w_longsword'); this.sword = true; this.changed(); }
 
     // ---------- Pausen, Panels ----------
@@ -249,11 +264,14 @@
       if (which === 'menu') this.ui.openMenu();
       if (which === 'inv') { this.ui.renderInventory(); this.ui.inv.hidden = false; }
       if (which === 'map') { this.ui.renderMap(); this.ui.map.hidden = false; }
+      if (which === 'shop') { this.ui.renderShop(); this.ui.shop.hidden = false; }
       this.panel = which;
     }
+    // Schmiede oder Händler öffnen (aus dem Gespräch)
+    openShop(mode, npc) { this.shopCtx = { mode, npc }; this.ui.sel = null; this.ui.shopTab = null; setTimeout(() => this.openPanel('shop'), 60); }
     togglePanel(which) { if (this.panel === which) this.resume(); else this.openPanel(which); }
     closePanels(silent) {
-      this.ui.closeMenu(); this.ui.inv.hidden = true; this.ui.map.hidden = true;
+      this.ui.closeMenu(); this.ui.inv.hidden = true; this.ui.map.hidden = true; this.ui.shop.hidden = true;
       this.panel = null;
       if (!silent) this.resume();
     }
@@ -691,6 +709,14 @@
       const L = c.loot || {}, parts = [];
       if (L.gold) { this.inv.add('gold', L.gold); parts.push(`${L.gold} 🪙`); }
       if (L.item) { this.inv.add(L.item, 1); const it = OW.ITEMS[L.item]; parts.push(`${it.icon} ${it.name}`); }
+      // Ausrüstung: in bewachten Truhen und an besonderen Orten öfter und besser
+      const lvl = this.gen.lvl || 1, IT = OW.Items;
+      const special = c.guarded || c.poi || (c.loot && c.loot.kingdom);
+      if (Math.random() < (special ? 0.8 : 0.35)) {
+        const it = IT.roll(lvl, this.R ? this.R.id : '', { min: special ? 1 : 0, luck: special ? 1 : 0 });
+        if (it && this.inv.addGear(it)) parts.push(`${IT.icon(it)} <b style="color:${IT.color(it)}">${IT.name(it)}</b>`);
+        else if (it) this.combat.drop(c.x, c.y + 1, c.z, 'gear', null, 1, it);
+      }
       this.ui.toast(`🧰 Truhe: ${parts.join(' · ') || 'leer'}`, 'loot');
       this.sound.play('chest');
       this.spawnBits(c.x, c.y + 0.6, c.z, '#ffd36a', 14);

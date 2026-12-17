@@ -239,7 +239,7 @@
         const it = OW.ITEMS[id], p = Math.max(1, Math.round(price * mul));
         return { label: `${it.icon} ${it.name}${n > 1 ? ' ×' + n : ''} – ${p} 🪙`, fn: () => {
           if (g.inv.gold < p) { g.ui.toast(`🪙 Dafür fehlen Euch ${p - g.inv.gold} Gold.`, 'warn'); }
-          else { g.inv.take('gold', p); g.inv.add(id, n); g.sound.play('coin'); g.ui.toast(`${it.icon} ${it.name}${n > 1 ? ' ×' + n : ''} gekauft${it.gear ? ' – im Inventar ausrüsten' : ''}.`, 'loot'); g.changed(); }
+          else { g.inv.take('gold', p); g.inv.add(id, n, { r: 1, l: g.gen.lvl || 1 }); g.sound.play('coin'); g.ui.toast(`${it.icon} ${it.name}${n > 1 ? ' ×' + n : ''} gekauft${it.gear ? ' – im Inventar ausrüsten' : ''}.`, 'loot'); g.changed(); }
           setTimeout(again, 60);
         } };
       }), { label: 'Fertig', fn: () => {} }];

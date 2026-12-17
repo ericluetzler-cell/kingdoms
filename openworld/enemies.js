@@ -33,13 +33,13 @@
     alpha: { name: 'Leitwolf', animal: 'wolf', team: 'beast', hp: 170, def: 0.1, w: ['bite'], speed: [1.8, 7.6], aggro: 20, wind: 0.32, cool: [0.9, 1.8], circle: true, radius: 0.6, height: 1.3, voice: 'howl', poise: 30, boss: true, dmgMul: 1.8, size: 1.45,
       loot: { gold: [20, 35], items: [['pelt', 1, 3], ['trophy', 1]] } },
     troll: { name: 'Troll', role: 'troll', team: 'monster', hp: 300, def: 0.1, w: ['club'], speed: [1.3, 3.8], aggro: 20, wind: 0.85, cool: [1.6, 2.8], slam: true, throw: true, radius: 0.9, height: 4.1, mass: 5, poise: 70, reach: 1, voice: 'roar', big: 1.9,
-      loot: { gold: [18, 35], items: [['iron', 1, 3], ['potion', 0.4], ['w_club', 0]] } },
+      loot: { gold: [18, 35], items: [['iron', 1, 3], ['potion', 0.4], ['crystal', 0.2]] }, elite: true },
     trollking: { name: 'Trollkönig', role: 'troll', team: 'monster', hp: 720, def: 0.15, w: ['club'], speed: [1.4, 4.2], aggro: 24, wind: 0.75, cool: [1.2, 2.2], slam: true, throw: true, radius: 1.1, height: 5.0, mass: 8, poise: 110, reach: 1.2, size: 1.25, boss: true, voice: 'roar', abil: ['stomp', 'enrage'], big: 2.4, dmgMul: 1.3,
       loot: { gold: [90, 140], items: [['a_plate', 1], ['iron', 1, 6], ['potion', 1, 2], ['trophy', 1]] } },
     skeleton: { name: 'Skelett', role: 'skeleton', team: 'undead', hp: 40, dmgMul: 0.85, w: ['shortsword', 'axe'], shield: 'shield', shieldP: 0.5, speed: [1.2, 3.8], aggro: 16, wind: 0.5, cool: [1.2, 2.4], blood: '#e8e2d0', death: 'bones', blockP: 0.25, voice: 'bones',
       loot: { gold: [2, 7], items: [['arrows', 0.25, 4], ['relic', 0.03]] } },
     merc_knight: { name: 'Söldnerritter', role: 'knight', team: 'enemy', color: MERC, hp: 125, def: 0.45, w: ['longsword'], shield: 'ironshield', speed: [1.5, 4.4], aggro: 18, wind: 0.48, cool: [1.0, 2.0], heavyP: 0.2, combo: 1, blockP: 0.55, parry: 0.35, poise: 30, voice: 'shout',
-      loot: { gold: [12, 24], items: [['s_ironshield', 0.12], ['w_longsword', 0.1], ['a_plate', 0.04], ['potion', 0.2]] } },
+      loot: { gold: [12, 24], items: [['s_ironshield', 0.12], ['w_longsword', 0.1], ['a_plate', 0.04], ['potion', 0.2]] }, elite: true },
     merc_soldier: { name: 'Söldner', role: 'soldier', team: 'enemy', color: MERC, hp: 70, def: 0.3, w: ['spear'], speed: [1.5, 4.5], aggro: 17, wind: 0.42, cool: [1.0, 2.1], heavyP: 0.1, poise: 16, voice: 'shout',
       loot: { gold: [6, 14], items: [['w_spear', 0.1], ['a_chain', 0.05], ['bread', 0.25]] } },
     merc_xbow: { name: 'Armbrustschütze', role: 'xbowman', team: 'enemy', color: MERC, hp: 60, def: 0.3, w: ['xbow'], speed: [1.5, 4.2], aggro: 26, ranged: 'bolt', keep: [10, 26], draw: 0.6, shot: [60, 24], spread: 0.025, reload: 2.6, cool: [0.4, 1.0], voice: 'shout',
@@ -128,6 +128,7 @@
         }
       } else this.path = null;
       const dx = gx - this.pos.x, dz = gz - this.pos.z, l = Math.hypot(dx, dz) || 1;
+      if (this.slowT > 0) speed *= this.slowK || 0.6;
       const st = Math.min(l, speed * dt, Math.max(0, d - stopAt));
       const moved = this.tryMove(dx / l * st, dz / l * st);
       this.moveYaw = Math.atan2(dx, dz);
@@ -1002,10 +1003,14 @@
       this.kills++;
       // Beute: eigene Soldaten lassen nichts fallen, Burgsoldaten nur, wenn Ihr (oder Eure Truppen) sie besiegt habt
       const byUs = src && (src.isPlayer || src.team === 'player');
-      if (e.T && e.T.loot && e.team !== 'player' && (!(e.group && e.group.kingdom) || byUs)) C.loot(e, e.T.loot);
+      // Bosse lassen beim ersten Sieg ein legendäres Einzelstück fallen, danach selten
+      const first = e.boss && e.group && !(this.bossesDone && this.bossesDone.has(e.group.id));
+      const RID = g.R ? g.R.id : '';
+      const uq = !e.boss || !e.group ? null : e.type === 'trollking' ? (/frost|weiss/.test(RID) ? 'frostbiss' : 'trollwall') : e.type === 'chief' ? ['koenigsklinge', 'sturmbogen', 'donnerschlag', 'schattendorn'][Math.floor(Math.random() * 4)] : null;
+      if (e.T && e.T.loot && e.team !== 'player' && (!(e.group && e.group.kingdom) || byUs)) C.loot(e, e.T.loot, { unique: uq && (first ? (e.type !== 'chief' || Math.random() < 0.35) : Math.random() < 0.08) ? uq : null });
       if (e.group && e.group.kingdom && g.kingdoms) { g.kingdoms.died(e, src); g.changed(); return; }
       if (e === this.dragon) {
-        C.loot(e, { gold: [200, 300], items: [['scale', 1, 5], ['w_greatsword', 1], ['a_plate', 1], ['potion', 1, 3], ['trophy', 1]] });
+        C.loot(e, { gold: [200, 300], items: [['scale', 1, 5], ['crystal', 1, 2], ['potion', 1, 3], ['trophy', 1]] }, { boss: true, unique: !(this.bossesDone && this.bossesDone.has('dragon')) || Math.random() < 0.15 ? 'drachenzahn' : null });
         this.markBoss('dragon');
         g.ui.banner('Drache besiegt!', e.name);
         g.sound.play('done');

@@ -118,6 +118,7 @@
         case 'talk': for (let k = 0; k < 3; k++) this.tone(t + k * 0.07, 300 + r() * 200, 0, 0.06, 0.04, 'triangle'); break;
         case 'click': this.tone(t, 700, 0, 0.04, 0.05, 'triangle'); break;
         case 'thunder': this.burst(t, 0.25, 'lowpass', 900, 0.5, 0.7, 0.6); this.burst(t + 0.15, 2.6, 'lowpass', 160, 0.9, 0.8, 0.4); this.burst(t + 0.9, 1.8, 'lowpass', 110, 0.6, 0.8, 0.35); break;
+        case 'anvil': for (let i = 0; i < 3; i++) { const u = t + i * 0.22; this.tone(u, 2300 + r() * 200, 1900, 0.5, 0.11, 'triangle'); this.tone(u, 3450, 3300, 0.35, 0.05, 'sine'); this.burst(u, 0.05, 'highpass', 3500, 0.3, 1); } break;
         case 'drink': for (let k = 0; k < 4; k++) this.tone(t + k * 0.12, 300 + k * 40, 200, 0.1, 0.06); break;
         case 'eat': for (let k = 0; k < 3; k++) this.burst(t + k * 0.13, 0.07, 'bandpass', 2200, 0.15, 2); break;
         case 'well': this.burst(t, 0.8, 'bandpass', 700, 0.2, 0.6); this.tone(t + 0.4, 500, 300, 0.4, 0.05); break;

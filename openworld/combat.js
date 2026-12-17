@@ -13,14 +13,14 @@
   const WEAPONS = {
     shortsword: { name: 'Kurzschwert', icon: '🗡️', kind: 'melee', dmg: 12, time: 0.36, reach: 2.1, arc: 2.0, charge: 2.2, stam: 8, knock: 2.5, poise: 10, shield: true, hint: 'schnell, wendig' },
     longsword: { name: 'Langschwert', icon: '⚔️', kind: 'melee', dmg: 19, time: 0.5, reach: 2.5, arc: 2.1, charge: 2.3, stam: 11, knock: 3.5, poise: 16, shield: true, hint: 'ausgewogen' },
-    greatsword: { name: 'Zweihänder', icon: '🗡️', kind: 'melee', dmg: 34, time: 0.88, reach: 2.9, arc: 2.6, charge: 2.0, stam: 20, knock: 7, poise: 30, shield: false, move: 0.86, hint: 'langsam, trifft mehrere, kein Schild' },
+    greatsword: { name: 'Zweihänder', icon: '🗡️', kind: 'melee', dmg: 34, time: 0.88, reach: 2.9, arc: 2.6, charge: 2.0, stam: 20, knock: 7, poise: 30, shield: false, move: 0.86, multi: true, hint: 'langsam, trifft mehrere, kein Schild' },
     axe: { name: 'Streitaxt', icon: '🪓', kind: 'melee', dmg: 23, time: 0.62, reach: 2.2, arc: 1.6, charge: 2.3, stam: 13, knock: 4, poise: 20, shield: true, pierce: 0.6, hint: 'durchschlägt Rüstung' },
     spear: { name: 'Speer', icon: '🔱', kind: 'melee', dmg: 17, time: 0.55, reach: 3.5, arc: 0.75, charge: 2.1, stam: 10, knock: 3, poise: 14, shield: true, thrust: true, hint: 'große Reichweite, schmal' },
     bow: { name: 'Jagdbogen', icon: '🏹', kind: 'bow', dmg: 12, maxDmg: 30, draw: 0.8, speed: 44, grav: 11, ammo: 'arrows', hint: 'spannen = mehr Schaden' },
     xbow: { name: 'Armbrust', icon: '🎯', kind: 'xbow', dmg: 55, speed: 72, grav: 5, reload: 1.6, ammo: 'bolts', hint: 'sehr stark, langsames Nachladen' },
     // nur für Gegner
     dagger: { name: 'Dolch', kind: 'melee', dmg: 7, time: 0.4, reach: 1.8, arc: 1.6, stam: 0, knock: 1.5, poise: 6 },
-    club: { name: 'Keule', kind: 'melee', dmg: 30, time: 1.15, reach: 3.8, arc: 2.4, stam: 0, knock: 9, poise: 40, breaks: true },
+    club: { name: 'Keule', kind: 'melee', multi: true, dmg: 30, time: 1.15, reach: 3.8, arc: 2.4, stam: 0, knock: 9, poise: 40, breaks: true },
     bite: { name: 'Biss', kind: 'melee', dmg: 8, time: 0.55, reach: 1.8, arc: 1.3, stam: 0, knock: 1.5, poise: 6 },
   };
   const ARMOR = {
@@ -56,7 +56,7 @@
     constructor(game, saved) {
       this.g = game; this.scene = game.scene; this.W = game.world;
       const s = saved || {};
-      this.load = Object.assign({ melee: 'shortsword', bow: 'bow', xbow: 'xbow', armor: 'leather', shield: 'shield', slot: 1 }, s.load);
+      this.load = Object.assign({ slot: 1 }, s.load);
       this.pf = new Fighter({ team: 'player', pos: game.player.pos, hp: s.hp || 100, max: 100, height: 1.75, radius: 0.35, isPlayer: true, name: 'Ihr' });
       this.fighters = [this.pf];
       this.stamina = 100; this.stamT = 0;
@@ -68,55 +68,109 @@
       // Startausrüstung (einmalig)
       if (!s.started) {
         const I = game.inv;
-        for (const id of ['w_shortsword', 'w_bow', 'w_xbow', 'a_leather', 's_shield']) if (!I.has(id)) I.items[id] = 1;
+        for (const id of ['w_shortsword', 'w_bow', 'w_xbow', 'a_leather', 's_shield']) if (!I.has(id)) I.add(id, 1);
         I.items.arrows = (I.items.arrows || 0) + 30; I.items.bolts = (I.items.bolts || 0) + 12;
       }
       // altes Schwert aus der Schmiede-Aufgabe
-      if (game.saved && game.saved.sword && !game.inv.has('w_longsword') && !game.inv.has('sword')) game.inv.items.sword = 1;
+      if (game.saved && game.saved.sword && !game.inv.has('w_longsword')) game.inv.add('sword', 1);
+      this.resolveLoad();
       this.buildHud();
       this.applyGear();
     }
 
     // ---------- Ausrüstung ----------
+    // load: je Platz die Kennung des angelegten Stücks (ältere Stände: Grundart wie 'shortsword')
+    resolveLoad() {
+      const L = this.load, I = this.g.inv, IT = OW.Items;
+      const OLD = { armor: 'chest' };
+      for (const [o, n] of Object.entries(OLD)) if (L[o] != null && L[n] == null) { const b = L[o] === 'none' ? null : n + '_' + L[o]; L[n] = b; delete L[o]; }
+      for (const slot of IT.SLOTS) {
+        const v = L[slot];
+        if (v && I.getGear(v)) continue;
+        const best = list => list.sort((a, b) => IT.score(b) - IT.score(a))[0];
+        // alter Stand: Grundart statt Kennung
+        if (typeof v === 'string') { const it = best(I.gear.filter(x => x.b === v)) || best(I.gear.filter(x => IT.slotOf(x) === slot)); L[slot] = it ? it.u : null; continue; }
+        // noch nie belegt: Waffen, Schild und Brust selbst anlegen
+        if (v === undefined && ['melee', 'bow', 'xbow', 'shield', 'chest'].includes(slot)) { const it = best(I.gear.filter(x => IT.slotOf(x) === slot)); L[slot] = it ? it.u : null; continue; }
+        L[slot] = null;
+      }
+    }
+    item(slot) { return this.load[slot] ? this.g.inv.getGear(this.load[slot]) : null; }
     weaponKind() { return this.load.slot === 2 ? 'bow' : this.load.slot === 3 ? 'xbow' : 'melee'; }
-    weapon() { return WEAPONS[this.load.slot === 2 ? this.load.bow : this.load.slot === 3 ? this.load.xbow : this.load.melee]; }
+    weapon() { const k = this.weaponKind(); return (this.eff && this.eff[k]) || WEAPONS[k === 'melee' ? 'shortsword' : k]; }
+    // alle Werte aus der Ausrüstung neu berechnen
+    calc() {
+      const IT = OW.Items, eq = {};
+      for (const slot of IT.SLOTS) eq[slot] = this.item(slot);
+      for (const it of this.g.inv.gear) it.eq = false;
+      for (const it of Object.values(eq)) if (it) it.eq = true;
+      const t = this.tot = IT.totals(eq);
+      this.eff = {
+        melee: IT.weapon(eq.melee, t) || Object.assign({}, WEAPONS.shortsword, { dmg: 6, item: null, crit: 0, life: 0, fire: 0, frost: 0 }),
+        bow: IT.weapon(eq.bow, t) || null, xbow: IT.weapon(eq.xbow, t) || null,
+      };
+      if (!this.eff.melee.item) Object.assign(this.eff.melee, { name: 'Fäuste', icon: '✊', reach: 1.6, time: 0.4 });
+      this.eq = eq;
+      return t;
+    }
     applyGear() {
-      const fig = this.g.player.fig, L = this.load;
-      const melee = WEAPONS[L.melee];
-      if (L.slot === 1) fig.equip(L.melee, melee.shield && L.shield ? L.shield : null, this.g.cfg.realmColor);
+      const fig = this.g.player.fig, L = this.load, IT = OW.Items;
+      const t = this.calc(), eq = this.eq;
+      if (L.slot === 2 && !eq.bow) L.slot = 1;
+      if (L.slot === 3 && !eq.xbow) L.slot = 1;
+      const melee = this.eff.melee;
+      const sh = eq.shield && melee.shield !== false && melee.item ? eq.shield : null;
+      if (L.slot === 1) fig.equip(melee.item ? IT.BASES[melee.item.b].key : null, sh ? IT.BASES[sh.b].key : null, this.g.cfg.realmColor);
       else if (L.slot === 2) fig.equip('bow', 'bow');
       else fig.equip('xbow', null);
       fig.chargeFull = 0.8;
-      const A = ARMOR[L.armor] || ARMOR.none;
-      this.pf.def = A.def; this.pf.block = L.slot === 1 && melee.shield && L.shield ? SHIELDS[L.shield].block : 0.5;
-      this.armorSpeed = A.speed || 1;
+      this.pf.def = t.def;
+      const blk = sh ? IT.main(sh).v : 0.5;
+      this.pf.block = Math.min(0.95, (L.slot === 1 ? blk : 0.5) + t.block);
+      const max = Math.round(100 + t.hp);
+      if (max !== this.pf.max) { const k = this.pf.hp / this.pf.max; this.pf.max = max; this.pf.hp = Math.max(1, Math.min(max, Math.round(max * k))); }
+      this.armorSpeed = t.speed * (1 + t.move);
       this.renderHud();
     }
     setSlot(n) {
       if (n === this.load.slot || this.st.phase === 'roll') return;
+      if ((n === 2 && !this.eq.bow) || (n === 3 && !this.eq.xbow)) { this.g.ui.toast(n === 2 ? '🏹 Ihr habt keinen Bogen.' : '🎯 Ihr habt keine Armbrust.', 'warn'); return; }
       this.load.slot = n; this.cancel();
       this.applyGear();
       this.g.sound.play('equip');
       this.g.changed();
     }
+    // Stück anlegen (Kennung) – ältere Aufrufe geben eine Gegenstandsart wie 'w_longsword'
     equipItem(id) {
-      const d = OW.ITEMS[id]; if (!d || !d.gear) return;
-      const L = this.load;
-      if (d.gear === 'melee') { L.melee = d.key; L.slot = 1; }
-      else if (d.gear === 'bow') { L.bow = d.key; L.slot = 2; }
-      else if (d.gear === 'xbow') { L.xbow = d.key; L.slot = 3; }
-      else if (d.gear === 'armor') L.armor = d.key;
-      else if (d.gear === 'shield') L.shield = d.key;
+      const IT = OW.Items, I = this.g.inv;
+      let it = I.getGear(id);
+      if (!it && IT.LEGACY[id]) it = I.gear.filter(x => x.b === IT.LEGACY[id]).sort((a, b) => IT.score(b) - IT.score(a))[0];
+      if (!it) return;
+      const slot = IT.slotOf(it), L = this.load;
+      L[slot] = it.u;
+      if (slot === 'melee') L.slot = 1; else if (slot === 'bow') L.slot = 2; else if (slot === 'xbow') L.slot = 3;
       this.applyGear();
+      if (IT.ARMOR_SLOTS.includes(slot)) this.g.refreshLook && this.g.refreshLook();
       this.g.sound.play('equip');
-      this.g.ui.toast(`${d.icon} <b>${d.name}</b> ausgerüstet`);
+      this.g.ui.toast(`${IT.icon(it)} <b style="color:${IT.color(it)}">${IT.name(it)}</b> angelegt`);
+      this.g.changed();
+    }
+    unequip(slot) {
+      if (!this.load[slot] || slot === 'melee') return;
+      this.load[slot] = null;
+      if ((slot === 'bow' && this.load.slot === 2) || (slot === 'xbow' && this.load.slot === 3)) this.load.slot = 1;
+      this.applyGear();
+      if (OW.Items.ARMOR_SLOTS.includes(slot)) this.g.refreshLook && this.g.refreshLook();
+      this.g.sound.play('equip');
       this.g.changed();
     }
     isEquipped(id) {
-      const d = OW.ITEMS[id], L = this.load; if (!d || !d.gear) return false;
-      return (d.gear === 'melee' && L.melee === d.key) || (d.gear === 'bow' && L.bow === d.key) || (d.gear === 'xbow' && L.xbow === d.key) || (d.gear === 'armor' && L.armor === d.key) || (d.gear === 'shield' && L.shield === d.key);
+      const it = this.g.inv.getGear(id);
+      if (it) return Object.values(this.load).includes(it.u);
+      const b = OW.Items.LEGACY[id];
+      return !!b && OW.Items.SLOTS.some(s => { const x = this.item(s); return x && x.b === b; });
     }
-    toJSON() { return { load: this.load, hp: Math.max(1, Math.round(this.pf.hp)), xLoaded: this.xLoaded, started: true }; }
+    toJSON() { return { load: Object.assign({}, this.load), hp: Math.max(1, Math.round(this.pf.hp)), xLoaded: this.xLoaded, started: true }; }
 
     // ---------- Oberfläche ----------
     buildHud() {
@@ -139,11 +193,15 @@
     renderHud() {
       if (!this.hud) return;
       const L = this.load, I = this.g.inv;
-      const info = [[WEAPONS[L.melee], ''], [WEAPONS[L.bow], I.count('arrows')], [WEAPONS[L.xbow], I.count('bolts') + (this.xLoaded ? '' : ' ↻')]];
+      const E = this.eq || {}, IT = OW.Items;
+      const info = [[E.melee, this.eff && this.eff.melee.icon || '✊', ''], [E.bow, '🏹', I.count('arrows')], [E.xbow, '🎯', I.count('bolts') + (this.xLoaded ? '' : ' ↻')]];
       this.hud.querySelectorAll('.ow-slot2').forEach((s, i) => {
+        const [it, ic, n] = info[i];
         s.classList.toggle('on', L.slot === i + 1);
-        s.querySelector('span').textContent = info[i][0].icon;
-        s.querySelector('small').textContent = info[i][1];
+        s.classList.toggle('none', !it && i > 0);
+        s.style.setProperty('--rc', it ? IT.color(it) : 'transparent');
+        s.querySelector('span').textContent = it ? IT.icon(it) : ic;
+        s.querySelector('small').textContent = n;
       });
     }
     updateBars() {
@@ -167,6 +225,7 @@
       const P = this.g.player, S = this.st, f = this.pf, fig = P.fig;
       const W = this.weapon(), kind = this.weaponKind();
       if (!f.alive) { P.frozen = true; return; }
+      if (!W) { this.load.slot = 1; return; }
       const mbDown = !blockedInput && I.mb[0], rbDown = !blockedInput && I.mb[2];
       const pressed = mbDown && !this.prevMb[0];
       const released = !mbDown && this.prevMb[0];
@@ -180,7 +239,7 @@
       f.iframe = Math.max(0, f.iframe - dt); f.stun = Math.max(0, f.stun - dt);
       // Ausdauer
       this.stamT -= dt;
-      if (this.stamT <= 0 && !f.blocking) this.stamina = Math.min(100, this.stamina + dt * 26);
+      if (this.stamT <= 0 && !f.blocking) this.stamina = Math.min(100, this.stamina + dt * 26 * (1 + (this.tot ? this.tot.stam : 0)));
       if (P.sprint && P.speed > 1) { this.stamina = Math.max(0, this.stamina - dt * 6); this.stamT = Math.max(this.stamT, 0.3); }
       let moveMul = this.armorSpeed * (W.move || 1), yawLock = null;
       f.blocking = false;
@@ -335,9 +394,9 @@
         if (d > reach || f.pos.y > att.pos.y + (att.height || 1.8) + 0.5 || f.pos.y + f.height < att.pos.y - 0.6) continue;
         const ad = Math.abs(angDiff(yaw, Math.atan2(dx, dz)));
         if (ad > (W.arc * (heavy ? 1.15 : 1)) / 2 && d > 0.5) continue;
-        this.damage(f, att, W.dmg * mult * (att.dmgMul || 1), { melee: true, breakBlock: (heavy && mult > 1.6) || (heavy && W.breaks), knock: W.knock * (heavy ? 1.6 : 1), pierce: W.pierce || 0, poise: (W.poise || 10) * (heavy ? 2 : 1) * mult });
+        this.damage(f, att, W.dmg * mult * (att.dmgMul || 1), { W, melee: true, breakBlock: (heavy && mult > 1.6) || (heavy && W.breaks), knock: W.knock * (heavy ? 1.6 : 1), pierce: W.pierce || 0, poise: (W.poise || 10) * (heavy ? 2 : 1) * mult });
         n++;
-        if (!W.multi && W !== WEAPONS.greatsword && W !== WEAPONS.club && !heavy && n >= 2) break;
+        if (!W.multi && !heavy && n >= 2) break;
       }
       if (att.isPlayer && n === 0) this.g.sound.play('whiff');
       return n;
@@ -374,6 +433,12 @@
         }
       }
       dmg *= 1 - (f.def || 0) * (1 - (o.pierce || 0));
+      // Werte der Spielerwaffe: kritische Treffer, Boss-Schaden
+      const PW = src === this.pf && o.W ? o.W : null;
+      if (PW) {
+        if (PW.crit && Math.random() < PW.crit) { dmg *= 1.75; o.head = true; o.crit = true; }
+        if (PW.boss && f.boss) dmg *= 1 + PW.boss;
+      }
       // wer taumelt, steckt mehr ein
       if (f.stun > 0.3 && !f.isPlayer && src && src.isPlayer) { dmg *= 1.5; o.head = true; }
       dmg = Math.max(1, Math.round(dmg));
@@ -397,6 +462,11 @@
         if (stagger && this.st.phase !== 'roll') { this.cancel(); this.g.player.fig.play('hurt', 0.3); }
         this.regenT = 0;
       } else if (stagger) f.onStagger && f.onStagger(0.45);
+      if (PW && f.alive) {
+        if (PW.fire) { f.burn = { dps: PW.fire, t: 3, tick: 0.5, src }; }
+        if (PW.frost) { f.slowT = 2.2; f.slowK = 1 - PW.frost; }
+        if (PW.life) { const h = Math.round(dmg * PW.life * 10) / 10; if (h > 0) this.pf.hp = Math.min(this.pf.max, this.pf.hp + h); }
+      }
       f.onHurt && f.onHurt(src, dmg);
       if (f.hp <= 0) this.kill(f, src);
       return dmg;
@@ -455,7 +525,7 @@
       let to = aimed ? this.aimPoint() : this.autoAim(40, speed, grav);
       if (aimed && to) { const d = to.distanceTo(from), ft = d / speed; to.y += 0.5 * grav * ft * ft * 0.9; }
       if (!to) { const P = this.g.player; to = from.clone().add(new THREE.Vector3(Math.sin(P.yaw) * 30, 1.2, Math.cos(P.yaw) * 30)); }
-      this.fire('arrow', from, to, speed, grav, this.pf, Math.round(W.dmg + (W.maxDmg - W.dmg) * draw));
+      this.fire('arrow', from, to, speed, grav, this.pf, Math.round(W.dmg + (W.maxDmg - W.dmg) * draw), { W });
       this.g.sound.play('bow');
       this.renderHud();
     }
@@ -464,7 +534,7 @@
       let to = aimed ? this.aimPoint() : this.autoAim(55, W.speed, W.grav);
       if (aimed && to) { const d = to.distanceTo(from), ft = d / W.speed; to.y += 0.5 * W.grav * ft * ft * 0.9; }
       if (!to) { const P = this.g.player; to = from.clone().add(new THREE.Vector3(Math.sin(P.yaw) * 40, 0.4, Math.cos(P.yaw) * 40)); }
-      this.fire('bolt', from, to, W.speed, W.grav, this.pf, W.dmg, { pierce: 0.5, knock: 4 });
+      this.fire('bolt', from, to, W.speed, W.grav, this.pf, W.dmg, { pierce: 0.5, knock: 4, W });
       this.xLoaded = false;
       this.g.sound.play('xbow');
       this.shake = Math.max(this.shake, 0.12);
@@ -499,7 +569,7 @@
             const dx = p.pos.x - f.pos.x, dz = p.pos.z - f.pos.z, hr = f.radius + (p.kind === 'boulder' ? 0.6 : 0.12);
             if (dx * dx + dz * dz > hr * hr || p.pos.y < f.pos.y - 0.1 || p.pos.y > f.pos.y + f.height + 0.1) continue;
             const head = p.kind !== 'boulder' && p.pos.y > f.pos.y + f.height * 0.8;
-            this.damage(f, p.owner, p.dmg * (head ? 1.6 : 1), { projectile: true, head, knock: p.o.knock || 1.5, pierce: p.o.pierce || 0, poise: p.dmg });
+            this.damage(f, p.owner, p.dmg * (head ? 1.6 : 1), { W: p.o.W, projectile: true, head, knock: p.o.knock || 1.5, pierce: p.o.pierce || 0, poise: p.dmg });
             if (head && p.owner === this.pf) this.num(new THREE.Vector3(f.pos.x, f.pos.y + f.height + 0.6, f.pos.z), 'Kopftreffer!', 'crit');
             done = true; this.scene.remove(p.m); this.projs.splice(i, 1);
             break;
@@ -534,26 +604,45 @@
     }
 
     // ---------- Beute ----------
-    drop(x, y, z, kind, id, n) {
+    drop(x, y, z, kind, id, n, gear) {
       if (!this.dropGeo) {
         this.dropGeo = { coin: new THREE.CylinderGeometry(0.16, 0.16, 0.05, 10), bag: new THREE.BoxGeometry(0.34, 0.34, 0.34) };
         this.dropMat = { coin: new THREE.MeshLambertMaterial({ color: '#f2c14e', emissive: '#6a4a08' }), bag: new THREE.MeshLambertMaterial({ color: '#b08a50', emissive: '#3a2a0a' }) };
       }
       let m;
       const it = OW.ITEMS[id];
+      const IT = OW.Items, B = gear && IT.BASES[gear.b];
       if (kind === 'gold') { m = new THREE.Mesh(this.dropGeo.coin, this.dropMat.coin); m.rotation.x = Math.PI / 2; }
-      else if (it && it.gear && it.gear !== 'armor' && it.gear !== 'shield') { const k = it.key; m = OW.Character.weaponMesh(k === 'bow' ? 'bow' : k === 'xbow' ? 'xbow' : k); m.scale.setScalar(0.9); }
+      else if (B && IT.isWeapon(B)) { m = OW.Character.weaponMesh(B.key); m.scale.setScalar(0.9); }
+      else if (B && B.slot === 'shield') { m = OW.Character.weaponMesh(B.key); m.scale.setScalar(0.9); }
+      else if (gear) { m = new THREE.Mesh(this.dropGeo.bag, new THREE.MeshLambertMaterial({ color: gear.s ? IT.SETS[gear.s].col : '#9aa0a8', emissive: IT.color(gear), emissiveIntensity: 0.35 })); }
       else m = new THREE.Mesh(this.dropGeo.bag, this.dropMat.bag);
       const g = new THREE.Group(); g.add(m);
+      // Lichtsäule in der Farbe der Seltenheit (ab „Selten“)
+      if (gear && gear.r >= 2) {
+        if (!this.beamGeo) this.beamGeo = new THREE.CylinderGeometry(0.07, 0.16, 3.4, 8, 1, true).translate(0, 1.5, 0);
+        const bm = new THREE.Mesh(this.beamGeo, new THREE.MeshBasicMaterial({ color: IT.color(gear), transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+        bm.position.y = -0.45; g.add(bm);
+      }
       const gy = this.W.ground(x, z, y + 2);
       g.position.set(x, gy + 0.45, z);
       this.scene.add(g);
-      this.drops.push({ g, m, kind, id, n, t: 0, x, z, y: gy, vy: 3 + Math.random() * 2, vx: (Math.random() - 0.5) * 3, vz: (Math.random() - 0.5) * 3, h: y - gy });
+      this.drops.push({ g, m, kind, id, n, gear, t: 0, x, z, y: gy, vy: 3 + Math.random() * 2, vx: (Math.random() - 0.5) * 3, vz: (Math.random() - 0.5) * 3, h: y - gy });
     }
-    loot(f, table) {
-      const x = f.pos.x, y = f.pos.y + 1, z = f.pos.z;
-      if (table.gold) { const g = table.gold[0] + Math.floor(Math.random() * (table.gold[1] - table.gold[0] + 1)); const coins = Math.min(6, Math.ceil(g / 4)); for (let i = 0; i < coins; i++) this.drop(x, y, z, 'gold', 'gold', Math.ceil(g / coins)); }
-      for (const [id, chance, n] of table.items || []) if (Math.random() < chance) this.drop(x, y, z, 'item', id, n || 1);
+    loot(f, table, o = {}) {
+      const x = f.pos.x, y = f.pos.y + 1, z = f.pos.z, IT = OW.Items;
+      const lvl = Math.max(1, f.lvl || (this.g.gen.lvl || 1)), region = this.g.R ? this.g.R.id : '';
+      if (table.gold) { const g = Math.round((table.gold[0] + Math.floor(Math.random() * (table.gold[1] - table.gold[0] + 1))) * (1 + 0.15 * (lvl - 1)) * (1 + (this.tot ? this.tot.gold : 0))); const coins = Math.min(6, Math.ceil(g / 4)); for (let i = 0; i < coins; i++) this.drop(x, y, z, 'gold', 'gold', Math.ceil(g / coins)); }
+      // feste Ausrüstung aus der Tabelle wird zu einem Stück mit Seltenheit und Stufe
+      for (const [id, chance, n] of table.items || []) {
+        if (!(Math.random() < chance)) continue;
+        if (IT.LEGACY[id]) { const it = IT.make({ b: IT.LEGACY[id], r: IT.rollRarity(lvl, f.boss ? 2 : 1), l: lvl }); this.drop(x, y, z, 'gear', null, 1, it); }
+        else if (OW.ITEMS[id]) this.drop(x, y, z, 'item', id, n || 1);
+      }
+      // zufällige Ausrüstung
+      const elite = !f.boss && (f.T && (f.T.elite || /chief|captain|knight/.test(f.type || '')));
+      for (const it of IT.dropFor(f.type, lvl, region, { boss: f.boss || o.boss, elite })) this.drop(x, y, z, 'gear', null, 1, it);
+      if (o.unique) { const it = IT.make({ unique: o.unique, l: lvl }); if (it) this.drop(x, y, z, 'gear', null, 1, it); }
     }
     updateDrops(dt) {
       const P = this.g.player;
@@ -566,12 +655,16 @@
         // Münzen fliegen zum Spieler
         if (d.t > 0.6 && dist < (d.kind === 'gold' ? 3.2 : 1.6) && Math.abs(P.pos.y - d.y) < 2.5) {
           const k = Math.min(1, dt * (d.kind === 'gold' ? 9 : 6)); d.x += dx * k; d.z += dz * k;
-          if (dist < 0.6) { this.collect(d); this.scene.remove(d.g); this.drops.splice(i, 1); continue; }
+          if (dist < 0.6) {
+            if (d.kind === 'gear' && this.g.inv.full()) { if (!d.warned) { d.warned = true; this.collect(d); } }
+            else { this.collect(d); this.scene.remove(d.g); this.drops.splice(i, 1); continue; }
+          }
         }
         d.g.position.set(d.x, d.y + Math.max(0, d.h) + 0.35 + Math.sin(d.t * 3) * 0.07, d.z);
         d.m.rotation.y = d.kind === 'gold' ? 0 : d.t * 1.6;
         if (d.kind === 'gold') d.m.rotation.z = d.t * 4;
-        if (d.t > 180) { this.scene.remove(d.g); this.drops.splice(i, 1); }
+        if (d.t > (d.kind === 'gear' ? 600 : 180)) { this.scene.remove(d.g); this.drops.splice(i, 1); }
+        if (d.warned && dist > 2) d.warned = false;
       }
       // steckengebliebene eigene Pfeile aufsammeln
       for (const p of this.projs) if (p.pickup && p.stuck && Math.hypot(P.pos.x - p.pos.x, P.pos.z - p.pos.z) < 1.2 && Math.abs(P.pos.y + 0.5 - p.pos.y) < 2) { p.pickup = false; p.stuck = 0.01; this.g.inv.add('arrows', 1); this.renderHud(); }
@@ -579,10 +672,26 @@
     collect(d) {
       const I = this.g.inv, it = OW.ITEMS[d.id];
       if (d.kind === 'gold') { I.add('gold', d.n); this.g.sound.play('coin'); return; }
+      if (d.kind === 'gear') return this.collectGear(d.gear);
       I.add(d.id, d.n);
       this.g.sound.play('pick');
       this.g.ui.toast(`+${d.n > 1 ? d.n + ' ' : ''}${it.icon} <b>${it.name}</b>${it.gear && !this.isEquipped(d.id) ? ' – im Inventar (Tab) ausrüsten' : ''}`, 'item');
       this.renderHud();
+    }
+
+    collectGear(it) {
+      const IT = OW.Items, I = this.g.inv;
+      if (!I.addGear(it)) { this.g.ui.toast(`🎒 Eure Taschen sind voll (${I.cap} Ausrüstungsteile). Zerlegt oder verkauft etwas.`, 'warn'); return false; }
+      this.g.sound.play(it.r >= 3 ? 'chest' : 'pick');
+      const better = this.isUpgrade(it);
+      this.g.ui.toast(`${IT.icon(it)} <b style="color:${IT.color(it)}">${IT.name(it)}</b> <small>${IT.RAR[it.r].name} · Stufe ${it.l}</small>${better ? ' <em>▲ besser</em>' : ''}`, 'item');
+      this.g.changed();
+      return true;
+    }
+    // besser als das Angelegte?
+    isUpgrade(it) {
+      const IT = OW.Items, slot = IT.slotOf(it), cur = this.item(slot);
+      return !cur || IT.main(it).v * (1 + (it.a || []).length * 0.1) > IT.main(cur).v * (1 + (cur.a || []).length * 0.1) * 1.02;
     }
 
     // ---------- Tod und Erholung ----------
@@ -622,6 +731,21 @@
       if (f.kb.lengthSq() > 0.01) { P.vel.x += f.kb.x; P.vel.z += f.kb.z; f.kb.multiplyScalar(0); }
       this.updateProjs(dt);
       this.updateDrops(dt);
+      // Brennen und Frost
+      for (const x of this.fighters) {
+        if (x.slowT > 0) x.slowT -= dt;
+        const b = x.burn; if (!b || !x.alive) continue;
+        b.t -= dt; b.tick -= dt;
+        if (b.tick <= 0) {
+          b.tick = 0.5;
+          const d = Math.max(1, Math.round(b.dps * 0.5));
+          x.hp -= d;
+          this.num(new THREE.Vector3(x.pos.x, x.pos.y + x.height * 0.8, x.pos.z), d, 'burn');
+          if (x.fig && Math.random() < 0.6) this.g.spawnBits(x.pos.x, x.pos.y + x.height * 0.5, x.pos.z, '#ff8a2a', 3);
+          if (x.hp <= 0) { this.kill(x, b.src); x.burn = null; continue; }
+        }
+        if (b.t <= 0) x.burn = null;
+      }
       // weißes Aufblitzen zurücksetzen
       for (const x of this.fighters) {
         const fig = x.fig; if (!fig || !(fig.flashT > 0)) continue;

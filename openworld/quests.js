@@ -7,13 +7,38 @@
 
   const pick = (a, r = Math.random) => a[Math.floor(r() * a.length)];
 
+  // Inventar: Dinge als Zähler (Holz, Tränke …) und Ausrüstung als einzelne Stücke (siehe items.js)
   class Inventory {
-    constructor(data) { this.gold = data && data.gold || 0; this.items = Object.assign({}, data && data.items); this.onChange = null; }
-    count(id) { return this.items[id] || 0; }
+    constructor(data) {
+      this.gold = data && data.gold || 0; this.items = Object.assign({}, data && data.items); this.onChange = null;
+      this.gear = (data && data.gear || []).filter(it => it && OW.Items.BASES[it.b]);
+      this.cap = 48;
+      // alte Spielstände: Waffen und Rüstungen waren Zähler → in Stücke umwandeln
+      for (const id of Object.keys(OW.Items.LEGACY)) if (this.items[id]) { for (let i = 0; i < this.items[id]; i++) { const it = OW.Items.fromLegacy(id); if (it) this.gear.push(it); } delete this.items[id]; }
+    }
+    count(id) { if (OW.Items.LEGACY[id]) return this.gear.filter(it => it.b === OW.Items.LEGACY[id]).length; return this.items[id] || 0; }
     has(id, n = 1) { return this.count(id) >= n; }
-    add(id, n = 1) { if (id === 'gold') this.gold += n; else this.items[id] = this.count(id) + n; this.onChange && this.onChange(id, n); }
-    take(id, n = 1) { if (id === 'gold') this.gold = Math.max(0, this.gold - n); else { this.items[id] = Math.max(0, this.count(id) - n); if (!this.items[id]) delete this.items[id]; } this.onChange && this.onChange(id, -n); }
-    toJSON() { return { gold: this.gold, items: this.items }; }
+    add(id, n = 1, o) {
+      if (id === 'gold') this.gold += n;
+      else if (OW.Items.LEGACY[id]) { for (let i = 0; i < n; i++) { const it = OW.Items.fromLegacy(id, o); if (it) this.gear.push(it); } }
+      else this.items[id] = this.count(id) + n;
+      this.onChange && this.onChange(id, n);
+    }
+    take(id, n = 1) {
+      if (id === 'gold') this.gold = Math.max(0, this.gold - n);
+      else if (OW.Items.LEGACY[id]) { for (let i = 0; i < n; i++) { const k = this.gear.findIndex(it => it.b === OW.Items.LEGACY[id] && !it.eq); if (k >= 0) this.gear.splice(k, 1); } }
+      else { this.items[id] = Math.max(0, this.count(id) - n); if (!this.items[id]) delete this.items[id]; }
+      this.onChange && this.onChange(id, -n);
+    }
+    // Ausrüstung
+    full() { return this.gear.length >= this.cap; }
+    addGear(it) { if (!it) return false; if (this.full()) return false; this.gear.push(it); this.onChange && this.onChange('gear', 1); return true; }
+    getGear(u) { return this.gear.find(it => it.u === u) || null; }
+    removeGear(u) { const k = this.gear.findIndex(it => it.u === u); if (k < 0) return null; const it = this.gear.splice(k, 1)[0]; this.onChange && this.onChange('gear', -1); return it; }
+    // Kosten { gold, iron, … } bezahlbar?
+    afford(cost) { return Object.entries(cost).every(([k, v]) => (k === 'gold' ? this.gold : this.count(k)) >= v); }
+    pay(cost) { for (const [k, v] of Object.entries(cost)) this.take(k, v); }
+    toJSON() { return { gold: this.gold, items: this.items, gear: this.gear.map(it => { const o = Object.assign({}, it); delete o.eq; return o; }) }; }
   }
 
   class Story {
@@ -136,7 +161,15 @@
     }
 
     // ---------- Gespräche ----------
+    // Schmied und Händler bieten nach dem Gespräch ihre Werkstatt oder Ware an
     talk(npc) {
+      const d = this.talk0(npc), g = this.g;
+      if (d.options || d.after) return d;
+      if (npc.role === 'smith') d.options = [{ label: '⚒️ Schmiede: verbessern, herstellen, zerlegen', fn: () => g.openShop('smith', npc) }, { label: 'Auf Wiedersehen', fn: () => {} }];
+      else if (npc.role === 'merchant' || npc.role === 'innkeeper') d.options = [{ label: npc.role === 'merchant' ? '🛒 Handeln' : '🍺 Vorräte kaufen', fn: () => g.openShop('merchant', npc) }, { label: 'Auf Wiedersehen', fn: () => {} }];
+      return d;
+    }
+    talk0(npc) {
       const c = this.ctx, role = npc.role, h = this.g.sky.hour;
       this.talked[npc.name] = (this.talked[npc.name] || 0) + 1;
       // 1. Abgaben

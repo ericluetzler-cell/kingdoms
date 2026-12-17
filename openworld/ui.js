@@ -3,6 +3,9 @@
    Dazu Gesprächsfenster, Inventar (Tab/I), Weltkarte (M) und Pausenmenü (Esc) im Kingdoms-Stil. */
 (function (OW) {
   'use strict';
+ // Ware beim Händler: [Ding, Preis, Menge]; Ankauf von Waren: Preis je Stück
+  const SHOP = [['potion', 25, 1], ['bread', 6, 1], ['arrows', 10, 15], ['bolts', 12, 8], ['wood', 4, 2], ['iron', 9, 1], ['pelt', 8, 1]];
+  const SELL = { pelt: 4, trophy: 30, relic: 45, scale: 40, mushroom: 1, berry: 1, herb: 2, fish: 3, egg: 1, wheat: 1, stone: 1, crystal: 20, essence: 12 };
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const h = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 
@@ -25,6 +28,7 @@
         </div>
         <div class="ow-dialog" hidden><div class="ow-dlg-name"><b></b><small></small></div><p></p><div class="ow-dlg-opts"></div><div class="ow-dlg-more">E ▸</div></div>
         <div class="ow-panel ow-inv" hidden></div>
+        <div class="ow-panel ow-inv ow-shop" hidden></div>
         <div class="ow-panel ow-map" hidden><div class="ow-map-head"><div class="ow-seg ow-maptabs"><button data-ow="maptab" data-v="region" class="on">Region</button><button data-ow="maptab" data-v="world">🗺️ Kontinent</button></div><b></b><small>M oder Esc zum Schließen</small><button class="ow-x" data-ow="close">✕</button></div><div class="ow-map-wrap"><canvas width="640" height="640"></canvas></div><div class="ow-world" hidden></div><div class="ow-map-legend"></div></div>
         <div class="ow-panel ow-menu" hidden></div>
         <div class="ow-start" hidden></div>
@@ -34,7 +38,7 @@
       this.$ = $;
       this.hud = $('.ow-hud'); this.mini = $('.ow-mini canvas'); this.mctx = this.mini.getContext('2d');
       this.locEl = $('.ow-loc'); this.questEl = $('.ow-quests'); this.promptEl = $('.ow-prompt'); this.toastEl = $('.ow-toasts');
-      this.bannerEl = $('.ow-banner'); this.marksEl = $('.ow-marks'); this.dlg = $('.ow-dialog'); this.inv = $('.ow-inv'); this.map = $('.ow-map');
+      this.bannerEl = $('.ow-banner'); this.marksEl = $('.ow-marks'); this.dlg = $('.ow-dialog'); this.inv = $('.ow-inv:not(.ow-shop)'); this.shop = $('.ow-shop'); this.map = $('.ow-map');
       this.menu = $('.ow-menu'); this.start = $('.ow-start'); this.load = $('.ow-load'); this.goldEl = $('.ow-gold b');
       this.marks = new Map(); this.bubbles = [];
       this.miniT = 0; this.questDirty = true;
@@ -120,13 +124,14 @@
       else if (a === 'inv') { this.g.togglePanel('inv'); }
       else if (a === 'map') { this.g.togglePanel('map'); }
       else if (a === 'use') { this.g.useItem(b.dataset.id); this.renderInventory(); }
+      else if (this.gearClick(a, b)) { /* Ausrüstung, Schmiede, Handel */ }
       else if (a === 'close') { this.g.closePanels(); }
       else if (a === 'tedit') { this.g.touch.edit(true); }
       else if (a === 'reset') { if (confirm('Den gesamten Fortschritt auf dem Kontinent löschen und ganz neu beginnen?')) this.g.resetSave(); }
       else if (a === 'maptab') { this.mapTab = b.dataset.v; this.renderMap(); }
       else if (a === 'fast') { this.g.fastTravel(b.dataset.id); }
     }
-    anyOpen() { return !this.dlg.hidden || !this.inv.hidden || !this.map.hidden || !this.menu.hidden || !this.start.hidden; }
+    anyOpen() { return !this.dlg.hidden || !this.inv.hidden || !this.shop.hidden || !this.map.hidden || !this.menu.hidden || !this.start.hidden; }
 
     // ---------- Meldungen ----------
     toast(html, kind = '') {
@@ -232,24 +237,184 @@
     }
 
     // ---------- Inventar ----------
+    // drei Reiter: Ausrüstung (Plätze, Werte, Taschen, Details), Vorräte (Rohstoffe, Essen), Aufgaben
     renderInventory() {
-      const g = this.g, I = g.inv, S = g.story;
+      const g = this.g, I = g.inv;
+      const tab = this.invTab || 'gear';
+      const tabs = [['gear', '⚔️ Ausrüstung'], ['items', '🎒 Vorräte'], ['quests', '📜 Aufgaben']];
+      this.inv.innerHTML = `<div class="ow-p-head"><b>Inventar</b><div class="ow-seg ow-maptabs">${tabs.map(([v, n]) => `<button data-ow="invtab" data-v="${v}" class="${tab === v ? 'on' : ''}">${n}</button>`).join('')}</div><span class="ow-goldtag">🪙 ${I.gold}</span><button class="ow-x" data-ow="close">✕</button></div>
+        ${tab === 'gear' ? this.gearView('inv') : tab === 'items' ? this.itemsView() : this.questView()}`;
+    }
+    itemsView() {
+      const g = this.g, I = g.inv;
       const items = Object.entries(I.items).filter(([, n]) => n > 0);
+      const eat = ['potion', 'bread', 'berry', 'mushroom', 'fish', 'egg'];
+      return `<div class="ow-inv-grid wide">${items.length ? items.sort((a, b) => (eat.includes(b[0]) ? 1 : 0) - (eat.includes(a[0]) ? 1 : 0)).map(([id, n]) => { const it = OW.ITEMS[id] || { name: id, icon: '❔' }; const use = eat.includes(id); return `<div class="ow-slot" title="${esc(it.name)}"><span>${it.icon}</span><b>${n}</b><small>${esc(it.name)}</small>${use ? `<button class="ow-btn mini" data-ow="use" data-id="${id}">${id === 'potion' ? 'Trinken' : 'Essen'}</button>` : ''}</div>`; }).join('') : '<p class="ow-empty">Noch leer. Sammle Holz, Kräuter, Beeren und Erz.</p>'}</div>
+        <p class="ow-hint">Holz, Erz, Felle, Kristalle und Essenzen braucht die Schmiede zum Verbessern und Herstellen. Sprecht mit dem Schmied im Dorf.</p>`;
+    }
+    questView() {
+      const g = this.g, I = g.inv, S = g.story;
       const found = g.gen.ent.pois.filter(p => S.found.has(p.id));
       const done = Object.keys(S.defs).filter(id => S.status(id) === 'done');
-      this.inv.innerHTML = `<div class="ow-p-head"><b>Inventar</b><button class="ow-x" data-ow="close">✕</button></div>
-        <div class="ow-inv-body">
-          <div class="ow-inv-grid">${items.length ? items.sort((a, b) => (OW.ITEMS[b[0]] && OW.ITEMS[b[0]].gear ? 1 : 0) - (OW.ITEMS[a[0]] && OW.ITEMS[a[0]].gear ? 1 : 0)).map(([id, n]) => { const it = OW.ITEMS[id] || { name: id, icon: '❔' }; const use = ['potion', 'bread', 'berry', 'mushroom', 'fish', 'egg'].includes(id); const gear = it.gear && g.combat; const on = gear && g.combat.isEquipped(id); return `<div class="ow-slot${gear ? ' gear' : ''}${on ? ' on' : ''}" title="${esc(it.name + (it.hint ? ' – ' + it.hint : ''))}"><span>${it.icon}</span>${gear ? '' : `<b>${n}</b>`}<small>${esc(it.name)}</small>${gear ? (on ? '<em>✓ angelegt</em>' : `<button class="ow-btn mini" data-ow="use" data-id="${id}">Ausrüsten</button>`) : use ? `<button class="ow-btn mini" data-ow="use" data-id="${id}">${id === 'potion' ? 'Trinken' : 'Essen'}</button>` : ''}</div>`; }).join('') : '<p class="ow-empty">Noch leer. Sammle Holz, Kräuter, Beeren und Erz.</p>'}</div>
-          <div class="ow-inv-side">
-            <div class="ow-stat"><span>🪙</span><b>${I.gold}</b><small>Gold</small></div>
-            <div class="ow-stat"><span>🧭</span><b>${found.length}/${g.gen.ent.pois.length}</b><small>Orte in ${esc(g.R ? g.R.name : 'der Region')}</small></div>
-            <div class="ow-stat"><span>🗺️</span><b>${Math.max(1, g.visited ? g.visited.size : 1)}/12</b><small>Regionen besucht</small></div>
-            ${g.combat ? `<div class="ow-stat"><span>❤️</span><b>${Math.ceil(g.combat.pf.hp)}/${g.combat.pf.max}</b><small>Leben</small></div><div class="ow-stat"><span>⚔️</span><b>${g.enemies ? g.enemies.kills : 0}</b><small>Gegner besiegt</small></div>` : ''}
-            <div class="ow-stat"><span>📜</span><b>${done.length}/${Object.keys(S.defs).length}</b><small>Aufgaben erledigt</small></div>
-            <h4>Aufgaben</h4>
-            ${Object.entries(S.defs).filter(([id]) => S.status(id) !== 'new').map(([id, d]) => `<div class="ow-qlog ${S.status(id)}"><b>${S.status(id) === 'done' ? '✓ ' : ''}${esc(d.title)}</b>${S.status(id) === 'active' ? `<span>${esc(S.step(id).text)}${S.progress(S.step(id))}</span>` : ''}</div>`).join('') || '<p class="ow-empty">Noch keine.</p>'}
-          </div>
-        </div>`;
+      return `<div class="ow-inv-body"><div>
+          <h4>Aufgaben</h4>
+          ${Object.entries(S.defs).filter(([id]) => S.status(id) !== 'new').map(([id, d]) => `<div class="ow-qlog ${S.status(id)}"><b>${S.status(id) === 'done' ? '✓ ' : ''}${esc(d.title)}</b>${S.status(id) === 'active' ? `<span>${esc(S.step(id).text)}${S.progress(S.step(id))}</span>` : ''}</div>`).join('') || '<p class="ow-empty">Noch keine.</p>'}
+        </div><div class="ow-inv-side">
+          <div class="ow-stat"><span>🪙</span><b>${I.gold}</b><small>Gold</small></div>
+          <div class="ow-stat"><span>🧭</span><b>${found.length}/${g.gen.ent.pois.length}</b><small>Orte in ${esc(g.R ? g.R.name : 'der Region')}</small></div>
+          <div class="ow-stat"><span>🗺️</span><b>${Math.max(1, g.visited ? g.visited.size : 1)}/12</b><small>Regionen besucht</small></div>
+          ${g.combat ? `<div class="ow-stat"><span>❤️</span><b>${Math.ceil(g.combat.pf.hp)}/${g.combat.pf.max}</b><small>Leben</small></div><div class="ow-stat"><span>⚔️</span><b>${g.enemies ? g.enemies.kills : 0}</b><small>Gegner besiegt</small></div>` : ''}
+          <div class="ow-stat"><span>📜</span><b>${done.length}/${Object.keys(S.defs).length}</b><small>Aufgaben erledigt</small></div>
+        </div></div>`;
+    }
+    // Ausrüstung: Plätze links, Taschen in der Mitte, Details rechts. mode: inv | smith | merchant
+    gearView(mode) {
+      const g = this.g, C = g.combat, I = g.inv, IT = OW.Items;
+      const sel = I.getGear(this.sel) || null;
+      const flt = this.flt || 'all';
+      const FL = [['all', 'Alle'], ['weapon', 'Waffen'], ['armor', 'Rüstung'], ['shield', 'Schilde']];
+      const okF = it => { const B = IT.BASES[it.b]; return flt === 'all' || (flt === 'weapon' ? IT.isWeapon(B) : flt === 'armor' ? !!B.armor : B.slot === 'shield'); };
+      const list = I.gear.filter(okF).sort((a, b) => (b.eq - a.eq) || (b.r - a.r) || (b.l - a.l) || (IT.score(b) - IT.score(a)));
+      const tile = it => `<button class="ow-gi${it.u === this.sel ? ' sel' : ''}${it.eq ? ' eq' : ''}" data-ow="isel" data-u="${it.u}" style="--rc:${IT.color(it)}" title="${esc(IT.name(it))}"><span>${IT.icon(it)}</span>${it.up ? `<i>+${it.up}</i>` : ''}${it.eq ? '<em>E</em>' : C.isUpgrade(it) ? '<u>▲</u>' : ''}<small>St. ${it.l}</small></button>`;
+      const doll = IT.SLOTS.map(slot => { const it = C.item(slot); return `<button class="ow-eslot${it && it.u === this.sel ? ' sel' : ''}" ${it ? `data-ow="isel" data-u="${it.u}"` : ''} style="--rc:${it ? IT.color(it) : 'rgba(255,255,255,.12)'}"><span>${it ? IT.icon(it) : '·'}</span><small>${IT.SLOT_NAME[slot]}</small>${it && it.up ? `<i>+${it.up}</i>` : ''}</button>`; }).join('');
+      const t = C.tot || {}, E = C.eff || {};
+      const pct = v => IT.num((v || 0) * 100) + ' %';
+      const stats = [
+        ['⚔️', 'Nahkampf', Math.round(E.melee ? E.melee.dmg : 0)], ['🏹', 'Bogen', E.bow ? Math.round(E.bow.maxDmg) : '–'], ['🎯', 'Armbrust', E.xbow ? Math.round(E.xbow.dmg) : '–'],
+        ['🛡️', 'Schutz', pct(t.def)], ['❤️', 'Leben', C.pf.max], ['🧱', 'Blocken', pct(C.pf.block)],
+      ].concat([['💥', 'Krit', t.crit + (E.melee ? E.melee.crit - t.crit : 0)], ['🩸', 'Lebensraub', E.melee && E.melee.life], ['🔥', 'Feuer/s', E.melee && E.melee.fire, 1], ['❄️', 'Frost', E.melee && E.melee.frost], ['👟', 'Laufen', t.move], ['💰', 'Goldfund', t.gold]]
+        .filter(([, , v]) => v > 0).map(([i, n, v, abs]) => [i, n, abs ? Math.round(v) : '+' + pct(v)]));
+      const sets = (t.sets || []).map(S => `<div class="ow-setline"><b>${esc(S.name)}</b> <small>${S.n}/5</small>${S.all.map(([n, , txt]) => `<span class="${S.n >= n ? 'on' : ''}">(${n}) ${esc(txt)}</span>`).join('')}</div>`).join('');
+      return `<div class="ow-gear ${mode}">
+        <div class="ow-doll"><h4>Angelegt</h4><div class="ow-eslots">${doll}</div>
+          <div class="ow-stats">${stats.map(([i, n, v]) => `<div><span>${i}</span>${esc(n)}<b>${v}</b></div>`).join('')}</div>${sets}</div>
+        <div class="ow-bag"><div class="ow-bag-head"><div class="ow-chips">${FL.map(([v, n]) => `<button data-ow="iflt" data-v="${v}" class="${flt === v ? 'on' : ''}">${n}</button>`).join('')}</div><small class="${I.full() ? 'full' : ''}">${I.gear.length}/${I.cap}</small></div>
+          <div class="ow-gis">${list.map(tile).join('') || '<p class="ow-empty">Keine Ausrüstung in dieser Auswahl.</p>'}</div>
+          ${mode === 'smith' ? `<button class="ow-btn mini" data-ow="sellcommon">Alle gewöhnlichen (grauen) Teile verkaufen</button>` : ''}</div>
+        <div class="ow-card">${sel ? this.itemCard(sel, mode) : `<p class="ow-empty">${mode === 'smith' ? 'Wählt ein Teil zum Verbessern, Verkaufen oder Zerlegen.' : 'Wählt ein Teil, um seine Werte zu sehen.'}</p><p class="ow-hint">Seltenheit: ${IT.RAR.map(R => `<b style="color:${R.col}">${R.name}</b>`).join(' · ')}</p>`}</div>
+      </div>`;
+    }
+    // Karte eines Stücks mit Vergleich zum Angelegten
+    itemCard(it, mode) {
+      const g = this.g, C = g.combat, IT = OW.Items, I = g.inv, B = IT.BASES[it.b], slot = B.slot;
+      const m = IT.main(it), cur = C.item(slot);
+      let cmp = '';
+      if (cur && cur.u !== it.u) {
+        const d = m.v - IT.main(cur).v, big = IT.isWeapon(B) ? Math.round(d) : B.slot === 'shield' ? Math.round(d * 1000) / 10 : Math.round(d * 100);
+        if (big) cmp = `<span class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲ +' : '▼ '}${IT.num(big)}${B.slot === 'shield' ? ' %' : ''}</span>`;
+      }
+      const S = it.s && IT.SETS[it.s];
+      const have = S ? IT.ARMOR_SLOTS.filter(s => { const x = C.item(s); return x && x.s === it.s; }).length : 0;
+      const U = it.q && IT.UNIQUES[it.q];
+      const costTxt = c => Object.entries(c).map(([k, v]) => { const ok = (k === 'gold' ? I.gold : I.count(k)) >= v; return `<span class="${ok ? '' : 'miss'}">${v} ${k === 'gold' ? '🪙' : (OW.ITEMS[k] ? OW.ITEMS[k].icon : k)}</span>`; }).join(' ');
+      const sal = IT.salvage(it), up = IT.upgradeCost(it);
+      let btns = '';
+      if (mode === 'inv') btns = it.eq ? (slot !== 'melee' ? `<button class="ow-btn" data-ow="uneq" data-slot="${slot}">Ablegen</button>` : '<em class="ow-hint">angelegt</em>') : `<button class="ow-btn primary" data-ow="equip" data-u="${it.u}">Anlegen</button><button class="ow-btn ghost" data-ow="salvage" data-u="${it.u}" title="Zerlegen in Rohstoffe">Zerlegen</button>`;
+      if (mode === 'smith') btns = (up ? `<button class="ow-btn primary" data-ow="upgrade" data-u="${it.u}">⚒️ Verbessern auf +${(it.up || 0) + 1}</button><div class="ow-cost">${costTxt(up)}</div>` : '<em class="ow-hint">Höchste Stufe erreicht (+5)</em>')
+        + (it.eq ? '<p class="ow-hint">Angelegte Teile kann man nicht verkaufen oder zerlegen.</p>' : `<button class="ow-btn" data-ow="sell" data-u="${it.u}">Verkaufen – ${IT.value(it)} 🪙</button><button class="ow-btn ghost" data-ow="salvage" data-u="${it.u}">Zerlegen</button>`);
+      if (mode === 'merchant') btns = it.eq ? '<p class="ow-hint">Angelegt – nicht verkäuflich.</p>' : `<button class="ow-btn primary" data-ow="sell" data-u="${it.u}">Verkaufen – ${IT.value(it)} 🪙</button>`;
+      return `<div class="ow-ic" style="--rc:${IT.color(it)}">
+        <div class="ow-ic-head"><span>${IT.icon(it)}</span><div><b>${esc(IT.name(it))}${it.up ? ` +${it.up}` : ''}</b><small>${IT.RAR[it.r].name} · ${IT.SLOT_NAME[slot]} · Stufe ${it.l}</small></div></div>
+        <div class="ow-ic-main">${esc(m.text)} ${cmp}</div>
+        ${(it.a || []).length ? `<ul>${it.a.map(a => `<li>${esc(IT.fmtAff(a))}</li>`).join('')}</ul>` : ''}
+        ${S ? `<div class="ow-ic-set"><b>Set: ${esc(S.name)}</b> <small>(${have}/5 angelegt)</small>${S.b.map(([n, , txt]) => `<span class="${have >= n ? 'on' : ''}">(${n}) ${esc(txt)}</span>`).join('')}</div>` : ''}
+        ${U ? `<p class="ow-lore">„${esc(U.lore)}“</p>` : ''}
+        ${mode !== 'merchant' && !it.eq ? `<p class="ow-hint">Zerlegen ergibt: ${costTxt(sal).replace(/class="miss"/g, '')}</p>` : ''}
+        <div class="ow-ic-btns">${btns}</div></div>`;
+    }
+
+    // ---------- Schmiede und Handel ----------
+    renderShop() {
+      const g = this.g, I = g.inv, ctx = g.shopCtx || { mode: 'smith' }, smith = ctx.mode === 'smith';
+      const tabs = smith ? [['up', '⚒️ Verbessern & Verkaufen'], ['craft', '🔨 Herstellen']] : [['buy', '🛒 Kaufen'], ['sell', '💰 Verkaufen']];
+      const tab = tabs.some(([v]) => v === this.shopTab) ? this.shopTab : tabs[0][0];
+      const who = ctx.npc ? ctx.npc.name : '';
+      let body = '';
+      if (tab === 'up') body = this.gearView('smith');
+      else if (tab === 'sell') body = this.gearView('merchant') + this.matSell();
+      else if (tab === 'craft') body = this.craftView();
+      else body = this.buyView();
+      this.shop.innerHTML = `<div class="ow-p-head"><b>${smith ? 'Schmiede' : 'Händler'}${who ? ' – ' + esc(who) : ''}</b><div class="ow-seg ow-maptabs">${tabs.map(([v, n]) => `<button data-ow="shoptab" data-v="${v}" class="${tab === v ? 'on' : ''}">${n}</button>`).join('')}</div><span class="ow-goldtag">🪙 ${I.gold}</span><button class="ow-x" data-ow="close">✕</button></div>${body}`;
+    }
+    craftView() {
+      const g = this.g, I = g.inv, IT = OW.Items, l = g.gen.lvl || 1;
+      const costTxt = c => Object.entries(c).map(([k, v]) => { const ok = (k === 'gold' ? I.gold : I.count(k)) >= v; return `<span class="${ok ? '' : 'miss'}">${v} ${k === 'gold' ? '🪙' : (OW.ITEMS[k] ? OW.ITEMS[k].icon + ' ' + OW.ITEMS[k].name : k)}</span>`; }).join(' · ');
+      return `<p class="ow-hint">Hergestellte Teile haben die Stufe dieser Region (${l}) und sind mindestens <b style="color:${IT.RAR[1].col}">ungewöhnlich</b> – mit etwas Glück selten oder episch.</p>
+        <div class="ow-recipes">${IT.RECIPES.map(R => `<div class="ow-rec${I.afford(R.cost) ? '' : ' no'}"><b>${esc(IT.recipeName(R))}</b><div class="ow-cost">${costTxt(R.cost)}</div><button class="ow-btn mini${I.afford(R.cost) ? ' primary' : ''}" data-ow="craft" data-id="${R.id}">Herstellen</button></div>`).join('')}</div>
+        <div class="ow-mats">${['wood', 'iron', 'pelt', 'crystal', 'essence', 'scale'].map(k => `<span>${OW.ITEMS[k].icon} ${esc(OW.ITEMS[k].name)} <b>${I.count(k)}</b></span>`).join('')}</div>`;
+    }
+    buyView() {
+      const I = this.g.inv;
+      return `<div class="ow-recipes">${SHOP.map(([id, p, n]) => { const it = OW.ITEMS[id]; return `<div class="ow-rec${I.gold >= p ? '' : ' no'}"><b>${it.icon} ${esc(it.name)}${n > 1 ? ' ×' + n : ''}</b><div class="ow-cost"><span class="${I.gold >= p ? '' : 'miss'}">${p} 🪙</span> · Ihr habt ${I.count(id)}</div><button class="ow-btn mini${I.gold >= p ? ' primary' : ''}" data-ow="buy" data-id="${id}">Kaufen</button></div>`; }).join('')}</div>`;
+    }
+    matSell() {
+      const I = this.g.inv;
+      const list = Object.entries(SELL).filter(([id]) => I.count(id) > 0);
+      return list.length ? `<h4 class="ow-subh">Waren verkaufen</h4><div class="ow-recipes">${list.map(([id, p]) => { const it = OW.ITEMS[id]; return `<div class="ow-rec"><b>${it.icon} ${esc(it.name)} <small>×${I.count(id)}</small></b><div class="ow-cost">${p} 🪙 je Stück</div><button class="ow-btn mini" data-ow="sellmat" data-id="${id}">1 verkaufen</button><button class="ow-btn mini ghost" data-ow="sellmat" data-id="${id}" data-all="1">Alle</button></div>`; }).join('')}</div>` : '';
+    }
+    // Klicks für Ausrüstung, Schmiede und Handel
+    gearClick(a, b) {
+      const g = this.g, I = g.inv, IT = OW.Items, C = g.combat;
+      const redraw = () => { if (!this.shop.hidden) this.renderShop(); else this.renderInventory(); };
+      if (a === 'invtab') { this.invTab = b.dataset.v; this.renderInventory(); }
+      else if (a === 'shoptab') { this.shopTab = b.dataset.v; this.renderShop(); }
+      else if (a === 'iflt') { this.flt = b.dataset.v; redraw(); }
+      else if (a === 'isel') {
+        this.sel = this.sel === b.dataset.u ? null : b.dataset.u; redraw();
+        // auf kleinen Bildschirmen steht die Karte unten: hinscrollen
+        if (this.sel && window.innerWidth < 1000) { const c = (this.shop.hidden ? this.inv : this.shop).querySelector('.ow-card'); c && c.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+      }
+      else if (a === 'equip') { C.equipItem(b.dataset.u); redraw(); }
+      else if (a === 'uneq') { C.unequip(b.dataset.slot); redraw(); }
+      else if (a === 'salvage') {
+        const it = I.getGear(b.dataset.u); if (!it || it.eq) return true;
+        if (it.r >= 3 && !confirm(`${IT.name(it)} (${IT.RAR[it.r].name}) wirklich zerlegen?`)) return true;
+        I.removeGear(it.u); const out = IT.salvage(it);
+        for (const [k, v] of Object.entries(out)) I.add(k, v);
+        g.sound.play('ore'); this.toast(`🔨 Zerlegt: ${Object.entries(out).map(([k, v]) => `${v} ${OW.ITEMS[k].icon}`).join(' ')}`, 'item');
+        this.sel = null; g.changed(); redraw();
+      }
+      else if (a === 'sell') {
+        const it = I.getGear(b.dataset.u); if (!it || it.eq) return true;
+        if (it.r >= 3 && !confirm(`${IT.name(it)} (${IT.RAR[it.r].name}) wirklich verkaufen?`)) return true;
+        I.removeGear(it.u); I.add('gold', IT.value(it)); g.sound.play('coin');
+        this.sel = null; g.changed(); redraw();
+      }
+      else if (a === 'sellcommon') {
+        const list = I.gear.filter(it => it.r === 0 && !it.eq); let sum = 0;
+        for (const it of list) { I.removeGear(it.u); sum += IT.value(it); }
+        if (sum) { I.add('gold', sum); g.sound.play('coin'); this.toast(`💰 ${list.length} Teile für ${sum} 🪙 verkauft`, 'loot'); g.changed(); }
+        else this.toast('Keine gewöhnlichen Teile zum Verkaufen.');
+        redraw();
+      }
+      else if (a === 'upgrade') {
+        const it = I.getGear(b.dataset.u), c = it && IT.upgradeCost(it); if (!c) return true;
+        if (!I.afford(c)) { this.toast('⚒️ Dafür fehlen noch Rohstoffe oder Gold.', 'warn'); return true; }
+        I.pay(c); it.up = (it.up || 0) + 1;
+        g.sound.play('anvil'); this.toast(`⚒️ <b style="color:${IT.color(it)}">${esc(IT.name(it))}</b> ist jetzt +${it.up}`, 'loot');
+        C.applyGear(); g.changed(); redraw();
+      }
+      else if (a === 'craft') {
+        const R = IT.RECIPES.find(x => x.id === b.dataset.id); if (!R) return true;
+        if (!I.afford(R.cost)) { this.toast('🔨 Dafür fehlen noch Rohstoffe oder Gold.', 'warn'); return true; }
+        if (!R.item && I.full()) { this.toast('🎒 Eure Taschen sind voll.', 'warn'); return true; }
+        I.pay(R.cost); g.sound.play('anvil');
+        if (R.item) { I.add(R.item, R.n); this.toast(`🔨 ${OW.ITEMS[R.item].icon} ${OW.ITEMS[R.item].name} ×${R.n} hergestellt`, 'item'); C.renderHud(); }
+        else { const it = IT.craft(R, g.gen.lvl || 1); I.addGear(it); this.sel = it.u; this.toast(`🔨 Hergestellt: <b style="color:${IT.color(it)}">${esc(IT.name(it))}</b> (${IT.RAR[it.r].name})`, 'loot'); }
+        g.changed(); this.renderShop();
+      }
+      else if (a === 'buy') {
+        const row = SHOP.find(x => x[0] === b.dataset.id); if (!row) return true;
+        const [id, p, n] = row;
+        if (I.gold < p) { this.toast(`🪙 Dafür fehlen Euch ${p - I.gold} Gold.`, 'warn'); return true; }
+        I.take('gold', p); I.add(id, n); g.sound.play('coin'); C.renderHud(); g.changed(); this.renderShop();
+      }
+      else if (a === 'sellmat') {
+        const id = b.dataset.id, p = SELL[id], n = b.dataset.all ? I.count(id) : 1; if (!p || !n) return true;
+        I.take(id, n); I.add('gold', p * n); g.sound.play('coin'); g.changed(); this.renderShop();
+      }
+      else return false;
+      return true;
     }
 
     // ---------- Karte ----------

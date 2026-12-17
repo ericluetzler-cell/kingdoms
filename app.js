@@ -24,7 +24,7 @@
     return { ...B, icon: b === 'fort' ? '#castle' : '#b-' + b, where: B.coast ? 'an der Küste' : B.on.length >= 5 ? 'überall' : B.on.map(t => K.TERRAIN[t].name).join(', ') + (B.ore ? ' oder ⛏️ Erz' : '') };
   }
   const newSeed = () => (Math.random() * 2 ** 32) >>> 0;
-  const APP_VERSION = '44';
+  const APP_VERSION = '45';
   const NET_V = 5;
   // nur zum Testen: mit ?debug in der Adresse ist der Spielzustand in der Konsole erreichbar
   const DEBUG = new URLSearchParams(location.search).has('debug');
@@ -3467,6 +3467,15 @@
   // ---------- Was ist neu? ----------
   // Nach jedem Update erscheint einmal ein Fenster mit den Neuigkeiten (neueste zuerst).
   const CHANGELOG = [
+    { v: '45', title: 'Open World: Ausrüstung und Beute', items: [
+      '⚔️ Jede Waffe und jedes Rüstungsteil ist jetzt ein eigenes Stück mit Seltenheit (gewöhnlich, ungewöhnlich, selten, episch, legendär), Stufe und zufälligen Zusatzwerten wie kritische Treffer, Feuer, Frost, Lebensraub, Angriffstempo oder Goldfund.',
+      '🛡️ Rüstung hat fünf Plätze: Kopf, Brust, Hände, Beine und Füße – aus Leder, Kette oder Platte. Was Ihr anlegt, seht Ihr an Eurer Figur: Kapuze, Helm oder Topfhelm, Kettenhemd, Plattenpanzer, Stiefel und Handschuhe.',
+      '✨ Sechs Sets mit Boni ab zwei, drei, vier und fünf Teilen: Wanderer, Söldner, Ritter, Frostwacht, Schattenläufer und Drachenschuppe. Jede Region hat ihre eigenen Sets.',
+      '👑 Legendäre Einzelstücke wie Drachenzahn, Königsklinge, Frostbiss oder Sturmbogen – beim ersten Sieg über Drache, Trollkönig oder Räuberhauptmann.',
+      '💰 Beute: Gegner, Bosse und Truhen lassen Ausrüstung fallen; seltene Teile leuchten mit einer Lichtsäule in ihrer Farbe. Je höher die Gefahrenstufe der Region, desto besser.',
+      '⚒️ Der Schmied verbessert Teile bis +5, stellt Waffen, Rüstung, Pfeile und Bolzen her, kauft Ausrüstung an und zerlegt sie in Rohstoffe. Beim Händler gibt es Tränke, Munition und Rohstoffe.',
+      '🎒 Neues Inventar mit 48 Plätzen, Ausrüstungsfeldern, allen Werten auf einen Blick, Vergleich mit dem Angelegten (▲ besser) und Filtern. Eure alte Ausrüstung wird beim ersten Start übernommen.',
+    ] },
     { v: '44', title: 'Open World: Die große Welt', items: [
       '🗺️ Ein ganzer Kontinent statt einer Zufallswelt: zwölf Regionen in einem festen Raster, zusammen gut zwölfmal so groß wie bisher – und für alle Spieler genau gleich. Die Welt wird nicht mehr ausgewürfelt.',
       '🏔️ Jede Region hat ihr eigenes Gesicht: das Kronland mit der Hauptstadt Kronstadt, die Goldfelder, der Dunkelwald mit der Ruine von Eichenhall, die Eisenzinnen mit drei Minen und einer Kristallhöhle, der Drachenkamm mit der Drachenhöhle, Frostmark und der Weißtannwald im Schnee, der Nebelsumpf mit Weiden, Schlamm und Seerosen, die verbrannten Aschelande mit verlassenen Dörfern, die Sonnenküste mit Leuchtturm, die Glutwüste mit einer Pyramide samt Schatzkammer und die Grenzmark mit den Königreichen Valdoria und Rabenstein.',

@@ -123,9 +123,11 @@
     const bw = 0.56 * s, bd = 0.32 * s;
     // Knochen: 0 Wurzel, 1 Körper, 2 Kopf, 3 linker Arm, 4 rechter Arm, 5 linkes Bein, 6 rechtes Bein, 7 Umhang
     const bones = [[-1, 0, 0, 0], [0, 0, hip, 0], [1, 0, neck - hip, 0], [1, bw / 2 + 0.1 * s, sh - hip, 0], [1, -(bw / 2 + 0.1 * s), sh - hip, 0], [0, 0.13 * s, hip, 0], [0, -0.13 * s, hip, 0], [1, 0, neck - hip - 0.02, -bd / 2 - 0.02]];
-    if (o.armor === 'chain') { o.sleeve = '#8e939b'; o.shirt = o.tabard ? '#8e939b' : (o.shirt || '#8e939b'); o.gloves = o.gloves || '#5a4a3a'; }
-    if (o.armor === 'plate') { o.sleeve = '#b9bec6'; o.shirt = '#b9bec6'; o.pants = '#9aa0a8'; o.boots = '#7d838c'; o.gloves = '#9aa0a8'; }
-    if (o.armor === 'leather') { o.sleeve = o.sleeve || '#7a5434'; o.shirt = o.tabard ? o.shirt : '#8a6040'; }
+    if (!o.ownGear) {
+      if (o.armor === 'chain') { o.sleeve = '#8e939b'; o.shirt = o.tabard ? '#8e939b' : (o.shirt || '#8e939b'); o.gloves = o.gloves || '#5a4a3a'; }
+      if (o.armor === 'plate') { o.sleeve = '#b9bec6'; o.shirt = '#b9bec6'; o.pants = '#9aa0a8'; o.boots = '#7d838c'; o.gloves = '#9aa0a8'; }
+      if (o.armor === 'leather') { o.sleeve = o.sleeve || '#7a5434'; o.shirt = o.tabard ? o.shirt : '#8a6040'; }
+    }
     const skin = o.skin, shirt = o.shirt, pants = o.pants, boots = o.boots || '#4a3020';
     // Beine
     for (const [sx, b] of [[0.13, 5], [-0.13, 6]]) {
@@ -168,8 +170,10 @@
     if (o.ears) for (const sx of [1, -1]) k.obox(sx * (hs / 2 + 0.02), hy + hs * 0.55, 0, [sx, 0.35, -0.2], 0.3, 0.06, 0.14, skin, 2);
     if (o.tusks) for (const sx of [0.12, -0.12]) k.box(sx - 0.03, hy + hs * 0.14, fz - 0.02, sx + 0.03, hy + hs * 0.36, fz + 0.04, '#efe8d4', 2);
     if (o.ribs) for (let i = 0; i < 3; i++) k.box(-bw / 2 + 0.06, hip + 0.18 + i * 0.13, bd / 2, bw / 2 - 0.06, hip + 0.23 + i * 0.13, bd / 2 + 0.015, '#4a4438', 1, false);
-    if (o.armor === 'plate') for (const [sx, b] of [[1, 3], [-1, 4]]) { const ax = sx * (bw / 2 + 0.1 * s); k.box(ax - 0.14 * s, sh - 0.06 * s, -0.16 * s, ax + 0.14 * s, sh + 0.12 * s, 0.16 * s, '#cfd4db', b); }
-    if (o.armor === 'chain' || o.armor === 'plate') k.box(-bw / 2 - 0.01, neck - 0.1, -bd / 2 - 0.01, bw / 2 + 0.01, neck + 0.02, bd / 2 + 0.01, o.armor === 'plate' ? '#cfd4db' : '#9aa0a8', 1);
+    if (o.armor === 'plate') for (const [sx, b] of [[1, 3], [-1, 4]]) { const ax = sx * (bw / 2 + 0.1 * s); k.box(ax - 0.14 * s, sh - 0.06 * s, -0.16 * s, ax + 0.14 * s, sh + 0.12 * s, 0.16 * s, o.pauldron || '#cfd4db', b); }
+    if (o.armor === 'chain' || o.armor === 'plate') k.box(-bw / 2 - 0.01, neck - 0.1, -bd / 2 - 0.01, bw / 2 + 0.01, neck + 0.02, bd / 2 + 0.01, o.pauldron || (o.armor === 'plate' ? '#cfd4db' : '#9aa0a8'), 1);
+    // Stiefelschäfte und Kniekacheln aus Metall
+    if (o.greaves) for (const [sx, b] of [[0.13, 5], [-0.13, 6]]) k.box(sx * s - 0.135 * s, 0.3 * s, 0.09 * s, sx * s + 0.135 * s, 0.42 * s, 0.15 * s, o.greaves, b);
     // Kopfbedeckung
     const top = hy + hs + 0.04;
     if (o.hat === 'crown') {
@@ -177,19 +181,19 @@
       for (const [cx, cz] of [[-0.18, 0.18], [0, 0.2], [0.18, 0.18], [-0.18, -0.18], [0.18, -0.18], [0.2, 0], [-0.2, 0]]) k.box(cx - 0.04, top + 0.1, cz - 0.04, cx + 0.04, top + 0.2, cz + 0.04, '#ffd36a', 2);
       k.box(-0.035, top + 0.02, hs / 2 - 0.03, 0.035, top + 0.09, hs / 2 - 0.01, '#d23a3a', 2, false);
     } else if (o.hat === 'helmet') {
-      k.box(-hs / 2 - 0.04, hy + hs * 0.55, -hs / 2 - 0.04, hs / 2 + 0.04, top + 0.06, hs / 2 + 0.04, '#9aa0a8', 2);
-      k.box(-0.035, hy + hs * 0.28, fz + 0.02, 0.035, hy + hs * 0.66, fz + 0.06, '#9aa0a8', 2);
+      k.box(-hs / 2 - 0.04, hy + hs * 0.55, -hs / 2 - 0.04, hs / 2 + 0.04, top + 0.06, hs / 2 + 0.04, o.helmCol || '#9aa0a8', 2);
+      k.box(-0.035, hy + hs * 0.28, fz + 0.02, 0.035, hy + hs * 0.66, fz + 0.06, o.helmCol || '#9aa0a8', 2);
       k.box(-0.05, top + 0.06, -0.12, 0.05, top + 0.14, 0.12, o.accent || '#c33', 2);
     } else if (o.hat === 'greathelm') {
-      k.box(-hs / 2 - 0.05, hy - 0.03, -hs / 2 - 0.05, hs / 2 + 0.05, top + 0.04, hs / 2 + 0.05, '#c3c8cf', 2);
+      k.box(-hs / 2 - 0.05, hy - 0.03, -hs / 2 - 0.05, hs / 2 + 0.05, top + 0.04, hs / 2 + 0.05, o.helmCol || '#c3c8cf', 2);
       k.box(-hs / 2 - 0.04, hy + hs * 0.5, fz + 0.04, hs / 2 + 0.04, hy + hs * 0.58, fz + 0.06, '#2a2c30', 2, false);
       k.box(-0.025, hy + hs * 0.12, fz + 0.04, 0.025, hy + hs * 0.5, fz + 0.065, '#9aa0a8', 2);
       k.box(-0.045, top + 0.04, -0.2, 0.045, top + 0.22, 0.14, o.accent || '#c33', 2);
     } else if (o.hat === 'kettle') {
-      k.box(-hs / 2 - 0.12, top - 0.14, -hs / 2 - 0.12, hs / 2 + 0.12, top - 0.09, hs / 2 + 0.12, '#8e939b', 2);
-      k.box(-hs / 2 - 0.03, top - 0.12, -hs / 2 - 0.03, hs / 2 + 0.03, top + 0.07, hs / 2 + 0.03, '#9aa0a8', 2);
+      k.box(-hs / 2 - 0.12, top - 0.14, -hs / 2 - 0.12, hs / 2 + 0.12, top - 0.09, hs / 2 + 0.12, o.helmCol || '#8e939b', 2);
+      k.box(-hs / 2 - 0.03, top - 0.12, -hs / 2 - 0.03, hs / 2 + 0.03, top + 0.07, hs / 2 + 0.03, o.helmCol || '#9aa0a8', 2);
     } else if (o.hat === 'horns') {
-      k.box(-hs / 2 - 0.04, hy + hs * 0.62, -hs / 2 - 0.04, hs / 2 + 0.04, top + 0.05, hs / 2 + 0.04, '#7a7c82', 2);
+      k.box(-hs / 2 - 0.04, hy + hs * 0.62, -hs / 2 - 0.04, hs / 2 + 0.04, top + 0.05, hs / 2 + 0.04, o.helmCol || '#7a7c82', 2);
       for (const sx of [1, -1]) k.obox(sx * (hs / 2 + 0.02), top - 0.08, 0, [sx, 0.9, 0.1], 0.34, 0.07, 0.07, '#efe8d4', 2);
     } else if (o.hat === 'hood') {
       k.box(-hs / 2 - 0.05, hy + hs * 0.3, -hs / 2 - 0.05, hs / 2 + 0.05, top + 0.05, hs / 2 - 0.05, o.hood, 2);
@@ -554,6 +558,31 @@
   function pick(a, r) { return a[Math.floor(r() * a.length)]; }
 
   // Aussehen nach Rolle (mit Zufall für Abwechslung)
+  // angelegte Rüstung des Spielers sichtbar machen: Farben je Material oder Set, Helm statt Krone
+  const GEAR_COL = {
+    leather: { main: '#8a6040', dark: '#5e3e24', helm: '#6e4a2c' },
+    chain: { main: '#8e939b', dark: '#6b7079', helm: '#9aa0a8' },
+    plate: { main: '#b9bec6', dark: '#8d939c', helm: '#c3c8cf' },
+  };
+  function wearGear(L, G, realmColor) {
+    L.ownGear = true;
+    const S = OW.Items && OW.Items.SETS;
+    const colOf = g => { const set = g.set && S && S[g.set]; const c = GEAR_COL[g.mat] || GEAR_COL.leather; return set ? { main: set.col, dark: set.trim, helm: set.col, hat: set.hat } : c; };
+    if (G.chest) {
+      const c = colOf(G.chest);
+      L.shirt = c.main; L.sleeve = G.chest.mat === 'leather' ? c.dark : c.main; L.armor = G.chest.mat;
+      if (G.chest.mat !== 'leather') { L.tabard = G.chest.set ? null : realmColor; L.pauldron = G.chest.set ? c.dark : null; }
+      if (G.chest.mat === 'leather') L.belt = '#3a2614';
+    }
+    if (G.legs) { const c = colOf(G.legs); L.pants = G.legs.mat === 'leather' ? c.dark : c.main; if (G.legs.mat === 'plate') L.greaves = c.dark; }
+    if (G.feet) { const c = colOf(G.feet); L.boots = G.feet.mat === 'leather' ? '#3a2616' : c.dark; }
+    if (G.hands) { const c = colOf(G.hands); L.gloves = G.hands.mat === 'leather' ? c.dark : c.main; }
+    if (G.head) {
+      const c = colOf(G.head);
+      L.hat = c.hat || (G.head.mat === 'leather' ? 'hood' : G.head.mat === 'chain' ? 'helmet' : 'greathelm');
+      L.hood = c.main; L.helmCol = c.helm; L.accent = G.head.set ? c.dark : realmColor;
+    }
+  }
   function look(role, r, realmColor, o = {}) {
     const female = o.female != null ? o.female : r() < 0.45;
     const L = {
@@ -562,7 +591,7 @@
     };
     if (female) L.robe = L.shirt;
     switch (role) {
-      case 'player': Object.assign(L, { skin: o.skin || SKIN[0], hair: '#6b4423', shirt: realmColor, sleeve: '#e8e2d0', pants: '#3a3a4a', hat: 'crown', cape: realmColor, capeTrim: '#f1ebdd', beard: false, hairStyle: 'short', belt: '#6b4a2b', backSword: !!o.sword, robe: null, tabard: null, female: o.female }); if (o.female) { L.hairStyle = 'long'; L.hair = '#8a5a2e'; } break;
+      case 'player': Object.assign(L, { skin: o.skin || SKIN[0], hair: '#6b4423', shirt: realmColor, sleeve: '#e8e2d0', pants: '#3a3a4a', hat: 'crown', cape: realmColor, capeTrim: '#f1ebdd', beard: false, hairStyle: 'short', belt: '#6b4a2b', backSword: !!o.sword, robe: null, tabard: null, female: o.female }); if (o.female) { L.hairStyle = 'long'; L.hair = '#8a5a2e'; } if (o.gear) wearGear(L, o.gear, realmColor); break;
       case 'lord': Object.assign(L, { shirt: realmColor, hat: 'crown', cape: realmColor, capeTrim: '#f1ebdd', tool: 'staff', robe: null, beard: !female }); break;
       case 'guard': case 'captain': Object.assign(L, { shirt: '#7a7c82', sleeve: '#7a7c82', tabard: realmColor, hat: 'helmet', accent: realmColor, tool: 'spear', robe: null, hairStyle: 'short' }); if (role === 'captain') { L.tool = 'sword'; L.cape = realmColor; } break;
       case 'smith': Object.assign(L, { shirt: '#6a5a4a', apron: '#3a2a1e', tool: 'hammer', beard: true, robe: null, hairStyle: 'short', gloves: '#4a3424' }); break;
