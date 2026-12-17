@@ -24,7 +24,7 @@
     return { ...B, icon: b === 'fort' ? '#castle' : '#b-' + b, where: B.coast ? 'an der Küste' : B.on.length >= 5 ? 'überall' : B.on.map(t => K.TERRAIN[t].name).join(', ') + (B.ore ? ' oder ⛏️ Erz' : '') };
   }
   const newSeed = () => (Math.random() * 2 ** 32) >>> 0;
-  const APP_VERSION = '42';
+  const APP_VERSION = '42.1';
   const NET_V = 5;
   // nur zum Testen: mit ?debug in der Adresse ist der Spielzustand in der Konsole erreichbar
   const DEBUG = new URLSearchParams(location.search).has('debug');
@@ -3464,6 +3464,9 @@
   // ---------- Was ist neu? ----------
   // Nach jedem Update erscheint einmal ein Fenster mit den Neuigkeiten (neueste zuerst).
   const CHANGELOG = [
+    { v: '42.1', title: 'Open World: klarere Hilfe, wenn 3D nicht startet', items: [
+      '📱 Startet die 3D-Welt auf einem Handy nicht, sagt Kingdoms jetzt genau, woran es liegt, und was hilft – zum Beispiel, wenn der Browser die 3D-Grafik nach einem Absturz abgeschaltet hat oder der Link in einer App wie WhatsApp statt in Chrome geöffnet wurde.',
+    ] },
     { v: '42', title: 'Open World: Kampf, Monster und ein Drache', items: [
       '⚔️ Echtes Kampfsystem in der 3D-Welt: Schwert, Bogen und Armbrust (Tasten 1–3). Klicken für schnelle Hiebe und Kombos, gedrückt halten für einen aufgeladenen Schlag, der jede Deckung bricht. Rechte Maustaste blockt mit dem Schild – im richtigen Moment gibt es eine Parade. Q rollt aus der Gefahr.',
       '🏹 Mit Bogen und Armbrust zielst du über die Schulter (rechte Maustaste). Je weiter der Bogen gespannt ist, desto härter der Treffer; die Armbrust trifft sehr hart, muss aber nachgeladen werden (R). Kopftreffer zählen mehr.',

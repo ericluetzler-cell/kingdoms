@@ -24,12 +24,39 @@
   function script(src) {
     return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Datei fehlt: ' + src)); document.head.appendChild(s); });
   }
+  // 3D-Prüfung: liefert null (alles gut) oder eine verständliche Erklärung samt Grund vom Browser
+  function probeGL() {
+    const tryCtx = (kind) => {
+      let msg = '';
+      try {
+        const c = document.createElement('canvas');
+        c.addEventListener('webglcontextcreationerror', e => { msg = e.statusMessage || msg; }, false);
+        const gl = c.getContext(kind) || c.getContext(kind, { failIfMajorPerformanceCaveat: false, powerPreference: 'low-power' });
+        if (gl) { const x = gl.getExtension('WEBGL_lose_context'); x && x.loseContext(); return { ok: true }; }
+      } catch (e) { msg = msg || (e && e.message) || ''; }
+      return { ok: false, msg };
+    };
+    const g2 = tryCtx('webgl2');
+    if (g2.ok) return null;
+    const g1 = tryCtx('webgl');
+    const reason = g2.msg || g1.msg;
+    const ua = navigator.userAgent;
+    const android = /Android/i.test(ua), ios = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const inApp = /; wv\)|FBAN|FBAV|Instagram|WhatsApp|Line\/|TikTok|GSA\//i.test(ua);
+    let text;
+    if (!g1.ok && !ios) text = 'Der Browser hat die 3D-Grafik gerade abgeschaltet – meist nach einem Grafikabsturz. So klappt es wieder: den Browser ganz schließen (in der App-Übersicht wegwischen) und neu öffnen. Hilft das nicht: Energiesparmodus aus, und in Chrome unter chrome://flags „Override software rendering list“ aktivieren.';
+    else if (ios) text = 'Dein Browser kann keine 3D-Grafik (WebGL 2). Bitte iOS aktualisieren – ab iOS 15 klappt es.';
+    else text = 'Dein Browser kann nur alte 3D-Grafik (WebGL 1), die Open World braucht WebGL 2. Bitte Chrome aktualisieren oder einen anderen Browser probieren.';
+    if (inApp) text = 'Du hast Kingdoms in einer App geöffnet (z. B. WhatsApp). Öffne den Link bitte direkt in Chrome (⋮ → „Im Browser öffnen“). ' + text;
+    return text + (reason ? ' (Grund vom Browser: ' + reason + ')' : '');
+  }
   function load(progress) {
     if (loading) return loading;
     loading = (async () => {
       css();
-      // Kann das Gerät überhaupt WebGL 2? (ältere iPhones/iPads vor iOS 15 nicht)
-      try { const c = document.createElement('canvas'); if (!c.getContext('webgl2')) throw 0; } catch (e) { throw new Error('Dein Browser kann keine 3D-Grafik (WebGL 2). Bitte iOS/Android und den Browser aktualisieren – ab iOS 15 bzw. aktuellem Chrome klappt es.'); }
+      // Kann das Gerät überhaupt WebGL 2? Wenn nicht: genau sagen, woran es liegt
+      const why = probeGL();
+      if (why) throw new Error(why);
       if (!window.THREE) {
         let err = null;
         for (const u of THREE_URLS) { try { const m = await import(u); window.THREE = m; break; } catch (e) { err = e; } }
