@@ -226,7 +226,7 @@ html.ow-on, html.ow-on body { overflow: hidden !important; }
 .ow-touchmode .ow-toasts { left: 50%; transform: translateX(-50%); bottom: auto; top: 12px; align-items: center; max-width: min(460px, 56vw); }
 .ow-touchmode .ow-toast { font-size: 14px; }
 .ow-touchmode .ow-dialog { bottom: 12px; width: min(640px, 70vw); margin-left: -6vw; }
-.ow-touchmode .ow-prompt { bottom: 30%; }
+.ow-touchmode .ow-prompt:not(.at) { bottom: 30%; }
 @media (max-height: 520px) {
   .ow-touchmode .ow-mini { width: 104px; height: 104px; }
   .ow-touchmode .ow-tr { width: 150px; gap: 4px; }

@@ -138,6 +138,7 @@
       // Kampf und Gegner
       this.combat = new OW.Combat(this, saved && saved.combat);
       this.enemies = new OW.Enemies(this, saved && saved.enemies);
+      this.kingdoms = OW.Kingdoms ? new OW.Kingdoms(this, saved && saved.kingdoms) : null;
       // Truhen und Requisiten, die schon geleert sind
       if (saved) {
         for (const i of saved.chests || []) { const c = this.things.chests[i]; if (c) { c.opened = true; c.open = -1.75; } }
@@ -226,7 +227,7 @@
       if (I.hit('KeyM')) { if (!ui.dlgState && ui.start.hidden) this.togglePanel('map'); }
       // 40 Bilder sicher gezeichnet → Absturz-Merker löschen
       if (!this.bootOk && ++this.frames > 40) { this.bootOk = true; store.del(BOOT_KEY); if (this.safe) setTimeout(() => ui.toast('🛟 Sicherer Grafikmodus: weniger Details, weil die Grafik auf diesem Gerät zuletzt abgestürzt ist. Im Menü kannst du sie wieder erhöhen.'), 1500); }
-      if (this.touch) this.touch.update({ play: !this.paused, dialog: !!ui.dlgState, combat: !!this.combat, weapon: this.combat ? this.combat.weaponKind() : 'melee', target: !!this.target, army: !!(this.war && this.war.army.length) });
+      if (this.touch) this.touch.update({ play: !this.paused, dialog: !!ui.dlgState, combat: !!this.combat, weapon: this.combat ? this.combat.weaponKind() : 'melee', target: !!this.target, tkind: this.target && this.target.kind, army: !!(this.war && this.war.army.length) });
       if (this.paused) { I.endFrame(); this.render(); return; }
       // Trefferpause: ein kurzer Ruck bei harten Treffern
       if (this.combat && this.combat.hitstop > 0) { this.combat.hitstop -= dt; dt *= 0.12; }
@@ -261,6 +262,7 @@
       P.events.length = 0;
       this.pop.update(dt, this.sky.hour, P);
       if (this.enemies) this.enemies.update(dt);
+      if (this.kingdoms) this.kingdoms.update(dt);
       if (this.combat) this.combat.update(dt);
       this.things.update(dt, this.t, P);
       this.updateBits(dt);
@@ -500,6 +502,7 @@
         if (d < bd) { bd = d; best = o; }
       };
       for (const n of this.pop.npcs) if (!n.hidden && n.dist < 4) take({ kind: 'npc', n, label: 'Sprechen mit ' + n.name }, n.pos.x, n.pos.y + 0.9, n.pos.z, 2.8);
+      if (this.kingdoms) for (const k of this.kingdoms.talkables()) take({ kind: 'kf', f: k.f, label: k.label }, k.f.pos.x, k.f.pos.y + 0.9, k.f.pos.z, 2.8);
       for (const c of this.things.chests) if (!c.opened) take({ kind: 'chest', c, label: 'Truhe öffnen' }, c.x, c.y + 0.3, c.z, 2.2);
       for (const p of this.things.props) if (p.interact && !p.gone) take({ kind: 'prop', p, label: p.label }, p.x, p.y + 0.5, p.z, 2.5);
       const bx = Math.floor(P.pos.x), by = Math.floor(P.pos.y), bz = Math.floor(P.pos.z);
@@ -511,6 +514,7 @@
       if (!best) { this.ui.prompt(null); return; }
       let wp;
       if (best.kind === 'npc') wp = new THREE.Vector3(best.n.pos.x, best.n.pos.y + best.n.fig.height + 0.55, best.n.pos.z);
+      else if (best.kind === 'kf') wp = new THREE.Vector3(best.f.pos.x, best.f.pos.y + best.f.height + 0.55, best.f.pos.z);
       else if (best.kind === 'block') wp = new THREE.Vector3(best.x + 0.5, best.y + 1.4, best.z + 0.5);
       else { const o = best.c || best.p; wp = new THREE.Vector3(o.x, o.y + 1.6, o.z); }
       wp.project(this.camera);
@@ -522,21 +526,15 @@
       const face = (x, z) => { P.yaw = Math.atan2(x - P.pos.x, z - P.pos.z); };
       if (t.kind === 'npc') {
         face(t.n.pos.x, t.n.pos.z);
+        if (t.n.def.kingdom && this.kingdoms && this.kingdoms.talkCitizen(t.n)) return;
         this.openDialogue(t.n, this.story.talk(t.n));
         return;
       }
+      if (t.kind === 'kf') { face(t.f.pos.x, t.f.pos.z); this.kingdoms.talk(t.f); return; }
       if (t.kind === 'chest') {
         const c = t.c; face(c.x, c.z);
-        P.fig.setAction('open', 0.6);
-        c.opened = true;
-        const L = c.loot || {}, parts = [];
-        if (L.gold) { this.inv.add('gold', L.gold); parts.push(`${L.gold} 🪙`); }
-        if (L.item) { this.inv.add(L.item, 1); const it = OW.ITEMS[L.item]; parts.push(`${it.icon} ${it.name}`); }
-        this.ui.toast(`🧰 Truhe: ${parts.join(' · ') || 'leer'}`, 'loot');
-        this.sound.play('chest');
-        this.spawnBits(c.x, c.y + 0.6, c.z, '#ffd36a', 14);
-        if (c.poi) { const p = this.gen.ent.pois.find(p => p.id === c.poi); if (p && this.story.discover(p)) { this.ui.toast(`⭐ Entdeckt: <b>${p.name}</b>`, 'found'); this.questsDirty = true; } }
-        this.changed();
+        if (this.kingdoms && !this.kingdoms.allowChest(c, () => this.openChest(c))) return;
+        this.openChest(c);
         return;
       }
       if (t.kind === 'prop') {
@@ -589,6 +587,20 @@
       const pages = ['AUSHANG\n' + (lines.length ? lines.join('\n') : (S.status('arrival') !== 'done' ? '• Neu im Dorf? Meldet Euch beim Dorfvorsteher!' : '• Keine neuen Aushänge.'))];
       pages.push(['Ein Zettel: „Wer hat meinen Hund gesehen? Er liegt meist am Brunnen.“', 'Ein Zettel: „Markttag ist jeden Tag. Außer, wenn es regnet.“', 'Ein Zettel: „Vorsicht vor den Wölfen im Wald!“'][Math.floor(Math.random() * 3)]);
       return pages;
+    }
+    openChest(c) {
+      const P = this.player;
+      if (c.opened) return;
+      P.fig.setAction('open', 0.6);
+      c.opened = true;
+      const L = c.loot || {}, parts = [];
+      if (L.gold) { this.inv.add('gold', L.gold); parts.push(`${L.gold} 🪙`); }
+      if (L.item) { this.inv.add(L.item, 1); const it = OW.ITEMS[L.item]; parts.push(`${it.icon} ${it.name}`); }
+      this.ui.toast(`🧰 Truhe: ${parts.join(' · ') || 'leer'}`, 'loot');
+      this.sound.play('chest');
+      this.spawnBits(c.x, c.y + 0.6, c.z, '#ffd36a', 14);
+      if (c.poi) { const p = this.gen.ent.pois.find(p => p.id === c.poi); if (p && this.story.discover(p)) { this.ui.toast(`⭐ Entdeckt: <b>${p.name}</b>`, 'found'); this.questsDirty = true; } }
+      this.changed();
     }
     openDialogue(npc, d) {
       if (!npc.fake) { npc.talking = true; npc.say = null; }
@@ -662,7 +674,7 @@
       const data = {
         v: 1, pos: { x: P.pos.x, y: P.pos.y + 0.05, z: P.pos.z, yaw: P.yaw }, cam: { yaw: this.camRig.yaw, pitch: this.camRig.pitch, want: this.camRig.want },
         time: this.sky.time, inv: this.inv.toJSON(), story: this.story.toJSON(), sword: this.sword,
-        combat: this.combat && this.combat.toJSON(), enemies: this.enemies && this.enemies.toJSON(),
+        combat: this.combat && this.combat.toJSON(), enemies: this.enemies && this.enemies.toJSON(), kingdoms: this.kingdoms && this.kingdoms.toJSON(),
         chests: this.things.chests.map((c, i) => c.opened ? i : -1).filter(i => i >= 0),
         props: this.things.props.filter(p => p.gone).map(p => this.gen.ent.props.indexOf(p.p)),
         blocks: [...this.changes.values()], fog: fog.join(''),

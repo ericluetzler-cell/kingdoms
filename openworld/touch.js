@@ -236,7 +236,7 @@
       block.querySelector('small').textContent = ranged ? 'Zielen' : 'Blocken';
       this.btns.attack.querySelector('small').textContent = ranged ? 'Schuss' : 'Angriff';
       this.btns.use.classList.toggle('lit', !!st.target || !!st.dialog);
-      this.btns.use.querySelector('small').textContent = st.dialog ? 'Weiter' : 'Nehmen';
+      this.btns.use.querySelector('small').textContent = st.dialog ? 'Weiter' : st.tkind === 'npc' || st.tkind === 'kf' ? 'Sprechen' : st.tkind === 'chest' ? 'Öffnen' : 'Nehmen';
       this.rotateCheck();
     }
 

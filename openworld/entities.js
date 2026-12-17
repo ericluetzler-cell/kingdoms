@@ -147,7 +147,8 @@
             const w = p.big ? 2.2 : 1.5, h = p.big ? 1.3 : 0.95;
             const cloth = new (T().PlaneGeometry)(w, h, 8, 2);
             cloth.translate(w / 2 + 0.05, 0, 0);
-            const fm = new (T().MeshLambertMaterial)({ color: R, side: T().DoubleSide });
+            const fm = new (T().MeshLambertMaterial)({ color: p.color || R, side: T().DoubleSide });
+            p.mat = fm;   // Königreiche färben ihre Fahnen bei einer Eroberung um
             const fl = new (T().Mesh)(cloth, fm);
             fl.position.set(p.x, y + (p.big ? 4 : 3) - h / 2 - 0.05, p.z);
             fl.rotation.y = (p.x * 13 + p.z * 7) % 6.28;

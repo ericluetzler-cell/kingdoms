@@ -127,6 +127,7 @@
     }
     // Zeichen über Köpfen: ! = neue Aufgabe, ? = Abgabe
     markFor(npc) {
+      if (npc.def && npc.def.kingdom) return null;
       for (const a of this.active()) if (a.step.type === 'talk' && a.step.role === npc.role) return '?';
       for (const id of Object.keys(this.defs)) if (this.available(id) && this.defs[id].giver === npc.role && !(id === 'arrival')) return '!';
       if (npc.role === 'elder' && this.status('arrival') === 'active') return '?';

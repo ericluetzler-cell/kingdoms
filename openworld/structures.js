@@ -354,75 +354,93 @@
   };
 
   // Burg: Mauern mit Wehrgang, vier Ecktürme, Torhaus, Bergfried mit Thronsaal
+  // Baustile der Burgen. Die eigene Burg: helle Mauern und orangefarbene Kegeldächer wie auf der Kingdoms-Karte.
+  // Fremde Reiche: dunkler Fels mit Schieferdächern und hohem Turm, bemooste Waldburg mit grünen Dächern
+  // oder Sandsteinfeste mit flachen Zinnen und Ziegelkuppeln.
+  const CASTLE_STYLES = {
+    home: { stone: 'STONEBRICK', cone: '#e39a3b', coneH: 8.5, wh: 8, th: 13, T: 7, keep: 'hall', flatTowers: false, floor: 'GRAVEL' },
+    hoch: { stone: 'COBBLE', trim: 'STONEBRICK', cone: '#55687f', coneH: 10, wh: 9, th: 15, T: 7, keep: 'tower', flatTowers: false, floor: 'GRAVEL' },
+    wald: { stone: 'MOSSY_BRICK', trim: 'DARK_PLANKS', cone: '#4f8a4a', coneH: 7, wh: 7, th: 12, T: 7, keep: 'hall', flatTowers: false, floor: 'PATH', hoard: true },
+    sand: { stone: 'SANDSTONE', trim: 'TERRACOTTA', cone: '#c8643c', coneH: 3.4, wh: 8, th: 12, T: 7, keep: 'hall', flatTowers: true, floor: 'SAND' },
+  };
   S.castle = (gen, fx, fz, r, o = {}) => {
     const X = OW.B, st = gen.style, rnd = gen.rnd;
-    const N = o.size || 35, wh = 8, th = 13;
+    const Y = Object.assign({}, CASTLE_STYLES[o.style || 'home']);
+    const N = o.size || 35, wh = Y.wh, th = Y.th;
     const b = site(gen, fx, fz, r, N, N, 2, { maxSlope: 9, onRoad: true });
     if (!b) return null;
-    const stone = () => X.STONEBRICK;   // glatte, helle Burgmauer wie auf der Karte (kein Fleckenmuster)
-    b.fill(0, -1, 0, N - 1, -1, N - 1, X.GRAVEL);
+    const STONE = X[Y.stone], TRIM = X[Y.trim || Y.stone];
+    const stone = () => STONE;
+    const flagC = o.color ? { color: o.color, kingdom: o.kingdom } : {};
+    b.fill(0, -1, 0, N - 1, -1, N - 1, X[Y.floor]);
     for (let lz = 0; lz < N; lz++) for (let lx = 0; lx < N; lx++) if ((lx + lz) % 7 === 0 || (Math.abs(lx - N / 2) < 2.5)) b.set(lx, -1, lz, X.PLAZA);
-    // Ringmauer, 2 dick
+    // Ringmauer, 2 dick, mit Zinnen (Waldburg: hölzerner Wehrgang obendrauf)
     for (let lz = 0; lz < N; lz++) for (let lx = 0; lx < N; lx++) {
       const e = Math.min(lx, lz, N - 1 - lx, N - 1 - lz);
       if (e > 1) continue;
-      for (let ly = 0; ly < wh; ly++) b.set(lx, ly, lz, stone());
-      if (e === 0 && (lx + lz) % 2 === 0) b.set(lx, wh, lz, stone());
+      for (let ly = 0; ly < wh; ly++) b.set(lx, ly, lz, ly === wh - 1 && Y.trim ? TRIM : stone());
+      if (e === 0 && (lx + lz) % 2 === 0) b.set(lx, wh, lz, Y.hoard ? X.DARK_PLANKS : stone());
+      if (Y.hoard && e === 0) { b.set(lx, wh + 1, lz, (lx + lz) % 4 === 0 ? X.DARK_PLANKS : 0); }
     }
     // Ecktürme
-    const T = 7;
+    const T = Y.T;
     for (const [tx, tz] of [[0, 0], [N - T, 0], [0, N - T], [N - T, N - T]]) {
       for (let lz = 0; lz < T; lz++) for (let lx = 0; lx < T; lx++) {
         const edge = lx === 0 || lz === 0 || lx === T - 1 || lz === T - 1;
-        for (let ly = 0; ly < th; ly++) b.set(tx + lx, ly, tz + lz, edge ? stone() : ly === wh - 1 ? X.PLANKS : 0);
+        for (let ly = 0; ly < th; ly++) b.set(tx + lx, ly, tz + lz, edge ? (ly === th - 2 && Y.trim ? TRIM : stone()) : ly === wh - 1 ? X.PLANKS : 0);
         b.set(tx + lx, th - 1, tz + lz, edge ? stone() : X.PLANKS);
+        if (Y.flatTowers && edge && (lx + lz) % 2 === 0) b.set(tx + lx, th, tz + lz, stone());
       }
       for (const ly of [3, 6, 10]) { b.set(tx + 3, ly, tz, X.WINDOW); b.set(tx + 3, ly, tz + T - 1, X.WINDOW); b.set(tx, ly, tz + 3, X.WINDOW); b.set(tx + T - 1, ly, tz + 3, X.WINDOW); }
-      // orangefarbenes Kegeldach wie auf der Kingdoms-Karte (gezeichnet von trees.js), Fahne auf der Spitze
+      // Kegeldach (Sandsteinfeste: flache Kuppel), Fahne auf der Spitze
       const cp = b.pt(tx + 3, tz + 3, th);
-      gen.ent.cones.push({ x: cp.x, y: cp.y, z: cp.z, r: T / 2 + 1.1, h: 8.5 });
-      b.prop('flag', tx + 3, tz + 3, th + 8.6, {});
+      if (Y.flatTowers) { gen.ent.cones.push({ x: cp.x, y: cp.y, z: cp.z, r: T / 2 - 0.6, h: Y.coneH, color: Y.cone }); b.prop('flag', tx + 3, tz + 3, th + Y.coneH + 0.1, flagC); }
+      else { gen.ent.cones.push({ x: cp.x, y: cp.y, z: cp.z, r: T / 2 + 1.1, h: Y.coneH, color: Y.cone }); b.prop('flag', tx + 3, tz + 3, th + Y.coneH + 0.1, flagC); }
     }
     // Torhaus vorn in der Mitte
     const gx = Math.floor(N / 2);
-    for (let lz = 0; lz < 4; lz++) for (let lx = gx - 4; lx <= gx + 4; lx++) for (let ly = 0; ly < wh + 3; ly++) b.set(lx, ly, lz, stone());
+    for (let lz = 0; lz < 4; lz++) for (let lx = gx - 4; lx <= gx + 4; lx++) for (let ly = 0; ly < wh + 3; ly++) b.set(lx, ly, lz, ly === wh + 2 && Y.trim ? TRIM : stone());
     for (let lx = gx - 4; lx <= gx + 4; lx += 2) b.set(lx, wh + 3, 0, stone());
-    for (const lx of [gx - 4, gx + 4]) { const p = b.pt(lx, 1, wh + 4); gen.ent.cones.push({ x: p.x, y: p.y, z: p.z, r: 1.6, h: 3.6 }); }
+    for (const lx of [gx - 4, gx + 4]) { const p = b.pt(lx, 1, wh + 4); gen.ent.cones.push({ x: p.x, y: p.y, z: p.z, r: 1.6, h: Y.flatTowers ? 1.6 : 3.6, color: Y.cone }); }
     b.fill(gx - 1, 0, 0, gx + 1, 4, 3, 0);
     b.fill(gx - 1, 5, 0, gx + 1, 5, 0, X.DARK_PLANKS);
     for (const lx of [gx - 3, gx + 3]) { b.set(lx, wh, 0, X.BANNER); b.set(lx, wh - 1, 0, X.BANNER); b.set(lx, wh - 2, 0, X.BANNER); }
     b.torch(gx - 2, 0, -1); b.torch(gx + 2, 0, -1);
-    // Bergfried hinten
-    const kw = 15, kd = 11, kx = gx - 7, kz = N - kd - 3, kh = 13;
+    if (o.color) { b.prop('flag', gx - 5, -2, 0, Object.assign({ big: true }, flagC)); b.prop('flag', gx + 5, -2, 0, Object.assign({ big: true }, flagC)); }
+    // Bergfried hinten: Halle mit vier Türmchen oder hoher Turm mit Zinnen
+    const tall = Y.keep === 'tower';
+    const kw = tall ? 11 : 15, kd = 11, kx = gx - Math.floor(kw / 2), kz = N - kd - 3, kh = tall ? 22 : 13, mid = Math.floor(kw / 2);
     for (let lz = 0; lz < kd; lz++) for (let lx = 0; lx < kw; lx++) {
       const edge = lx === 0 || lz === 0 || lx === kw - 1 || lz === kd - 1;
       b.set(kx + lx, -1, kz + lz, X.STONEBRICK);
-      for (let ly = 0; ly < kh; ly++) if (edge) b.set(kx + lx, ly, kz + lz, stone());
+      for (let ly = 0; ly < kh; ly++) if (edge) b.set(kx + lx, ly, kz + lz, Y.trim && (ly === 6 || ly === kh - 1) ? TRIM : stone());
       b.set(kx + lx, kh, kz + lz, edge ? stone() : X.STONEBRICK);
       if (edge && (lx + lz) % 2 === 0) b.set(kx + lx, kh + 1, kz + lz, stone());
     }
-    for (let lx = 2; lx < kw - 2; lx += 3) for (const ly of [2, 3, 7, 8]) b.set(kx + lx, ly, kz, X.WINDOW);
-    for (const [lx, lz] of [[0, 0], [kw - 1, 0], [0, kd - 1], [kw - 1, kd - 1]]) { const p = b.pt(kx + lx, kz + lz, kh + 2); gen.ent.cones.push({ x: p.x, y: p.y, z: p.z, r: 1.7, h: 4.2 }); }
+    for (let lx = 2; lx < kw - 2; lx += 3) for (const ly of tall ? [2, 3, 8, 9, 14, 15, 19] : [2, 3, 7, 8]) b.set(kx + lx, ly, kz, X.WINDOW);
+    if (tall) { const p = b.pt(kx + mid, kz + Math.floor(kd / 2), kh + 1); if (!Y.flatTowers) gen.ent.cones.push({ x: p.x, y: p.y, z: p.z, r: kw / 2 + 0.6, h: Y.coneH + 3, color: Y.cone }); }
+    else for (const [lx, lz] of [[0, 0], [kw - 1, 0], [0, kd - 1], [kw - 1, kd - 1]]) { const p = b.pt(kx + lx, kz + lz, kh + 2); gen.ent.cones.push({ x: p.x, y: p.y, z: p.z, r: 1.7, h: Y.flatTowers ? 1.8 : 4.2, color: Y.cone }); }
     for (let lz = 2; lz < kd - 2; lz += 3) for (const ly of [2, 3, 7, 8]) { b.set(kx, ly, kz + lz, X.WINDOW); b.set(kx + kw - 1, ly, kz + lz, X.WINDOW); }
     const rec = record(gen, b, 'castle', o.name || 'Burg');
-    const keepRec = { type: 'keep', name: 'Bergfried', floorY: b.oy };
-    const kc = b.pt(kx + 7, kz + 5);
+    const keepRec = { type: 'keep', name: o.keepName || 'Bergfried', floorY: b.oy };
+    const kc = b.pt(kx + mid, kz + 5);
     Object.assign(keepRec, { inside: kc });
-    rec.keepDoor = b.door(kx + 7, kz, { building: keepRec });
-    b.set(kx + 6, 2, kz, X.BANNER); b.set(kx + 8, 2, kz, X.BANNER);
-    b.fill(kx + 6, 3, kz, kx + 8, 3, kz, stone());
+    rec.keepDoor = b.door(kx + mid, kz, { building: keepRec });
+    b.set(kx + mid - 1, 2, kz, X.BANNER); b.set(kx + mid + 1, 2, kz, X.BANNER);
+    b.fill(kx + mid - 1, 3, kz, kx + mid + 1, 3, kz, stone());
     // Thronsaal
-    for (let lz = 1; lz < kd - 1; lz++) b.set(kx + 7, 0, kz + lz, X.CARPET);
-    b.fill(kx + 5, 0, kz + kd - 3, kx + 9, 0, kz + kd - 2, X.SLAB_STONE);
-    b.set(kx + 7, 1, kz + kd - 2, X.THRONE);
-    b.set(kx + 7, 0, kz + kd - 2, X.STONEBRICK);
-    for (const lx of [kx + 5, kx + 9]) { b.set(lx, 1, kz + kd - 2, X.LANTERN); b.light(lx, 1, kz + kd - 2, 'candle'); }
-    for (const lz of [kz + 2, kz + 6]) { b.lantern(kx + 3, 5, lz); b.lantern(kx + 11, 5, lz); }
-    for (let lx = 1; lx < kw - 1; lx += 2) { if (lx === 7) continue; b.set(kx + lx, 0, kz + 1, X.BOOKSHELF); }
+    for (let lz = 1; lz < kd - 1; lz++) b.set(kx + mid, 0, kz + lz, X.CARPET);
+    b.fill(kx + mid - 2, 0, kz + kd - 3, kx + mid + 2, 0, kz + kd - 2, X.SLAB_STONE);
+    b.set(kx + mid, 1, kz + kd - 2, X.THRONE);
+    b.set(kx + mid, 0, kz + kd - 2, X.STONEBRICK);
+    for (const lx of [kx + mid - 2, kx + mid + 2]) { b.set(lx, 1, kz + kd - 2, X.LANTERN); b.light(lx, 1, kz + kd - 2, 'candle'); }
+    for (const lz of [kz + 2, kz + 6]) { b.lantern(kx + 3, 5, lz); b.lantern(kx + kw - 4, 5, lz); }
+    for (let lx = 1; lx < kw - 1; lx += 2) { if (lx === mid) continue; b.set(kx + lx, 0, kz + 1, X.BOOKSHELF); }
     for (const lz of [kz + 3, kz + 5, kz + 7]) { b.set(kx + 1, 2, lz, X.BANNER); b.set(kx + 1, 3, lz, X.BANNER); b.set(kx + kw - 2, 2, lz, X.BANNER); b.set(kx + kw - 2, 3, lz, X.BANNER); }
     b.set(kx + 2, 0, kz + 3, X.TABLE); b.set(kx + 2, 0, kz + 4, X.TABLE); b.set(kx + 3, 0, kz + 3, X.STOOL); b.set(kx + 3, 0, kz + 4, X.STOOL);
-    b.chest(kx + kw - 2, 0, kz + kd - 2, { gold: 12, item: 'relic' }, 2);
-    b.prop('flag', kx + 7, kz + 5, kh + 1, { big: true });
+    b.chest(kx + kw - 2, 0, kz + kd - 2, o.treasure || { gold: 12, item: 'relic' }, 2);
+    rec.treasury = gen.ent.chests[gen.ent.chests.length - 1];
+    b.prop('flag', kx + mid, kz + Math.floor(kd / 2), kh + 1, Object.assign({ big: true }, flagC));
     // Hof: Brunnen, Übungspuppen, Ställe, Fackeln
     b.fill(4, 0, 18, 4, 0, 18, X.WATER);
     for (const [lx, lz] of [[3, 17], [5, 17], [3, 19], [5, 19], [4, 17], [4, 19], [3, 18], [5, 18]]) b.set(lx, 0, lz, X.COBBLE);
@@ -430,12 +448,17 @@
     for (let lz = 8; lz < 14; lz++) { b.set(N - 3, 0, lz, lz % 2 ? X.HAY : X.FENCE); b.set(N - 3, 3, lz, X.ROOF_BROWN); b.set(N - 4, 3, lz, X.ROOF_BROWN); }
     for (const lz of [8, 13]) { b.set(N - 5, 0, lz, X.FENCE); b.set(N - 5, 1, lz, X.FENCE); b.set(N - 5, 2, lz, X.FENCE); }
     for (const [lx, lz] of [[3, 3], [N - 4, 3], [3, N - 4], [N - 4, N - 4], [gx - 2, 5], [gx + 2, 5], [kx - 1, kz - 1], [kx + kw, kz - 1]]) b.torch(lx, lx > 6 && lx < N - 6 && lz > 6 ? 0 : wh, lz);
-    for (const lx of [10, 24]) { b.torch(lx, wh, 1); b.torch(lx, wh, N - 2); }
-    b.set(6, 0, 22, X.BARREL); b.set(7, 0, 22, X.CRATE); b.set(6, 0, 23, X.CRATE);
-    rec.throne = b.pt(kx + 7, kz + kd - 4);
-    rec.yard = [b.pt(gx, 8), b.pt(10, 14), b.pt(N - 10, 14), b.pt(gx, 16), b.pt(8, 22), b.pt(N - 8, 22)];
+    for (const lx of [Math.round(N * 0.29), Math.round(N * 0.69)]) { b.torch(lx, wh, 1); b.torch(lx, wh, N - 2); }
+    b.set(8, 0, N - 13, X.BARREL); b.set(9, 0, N - 13, X.CRATE); b.set(8, 0, N - 12, X.CRATE);
+    rec.throne = b.pt(kx + mid, kz + kd - 4);
+    rec.throneSeat = b.pt(kx + mid, kz + kd - 2, 1);
+    rec.yard = [b.pt(gx, 8), b.pt(10, 14), b.pt(N - 10, 14), b.pt(gx, 16), b.pt(8, N - 13), b.pt(N - 8, N - 13)];
     rec.walls = [b.pt(gx - 6, 1, wh), b.pt(gx + 6, 1, wh), b.pt(1, gx, wh), b.pt(N - 2, gx, wh)];
     rec.gate = b.pt(gx, -2);
+    rec.gateIn = b.pt(gx, 5);
+    rec.keepIn = b.pt(kx + mid, kz + 3);
+    rec.hall = [b.pt(kx + 2, kz + 6), b.pt(kx + kw - 3, kz + 6), b.pt(kx + mid - 2, kz + 2), b.pt(kx + mid + 2, kz + 2)];
+    rec.size = N;
     rec.keep = keepRec;
     gen.ent.buildings.push(keepRec);
     return rec;

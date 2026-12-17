@@ -24,7 +24,7 @@
     return { ...B, icon: b === 'fort' ? '#castle' : '#b-' + b, where: B.coast ? 'an der Küste' : B.on.length >= 5 ? 'überall' : B.on.map(t => K.TERRAIN[t].name).join(', ') + (B.ore ? ' oder ⛏️ Erz' : '') };
   }
   const newSeed = () => (Math.random() * 2 ** 32) >>> 0;
-  const APP_VERSION = '42.3';
+  const APP_VERSION = '43';
   const NET_V = 5;
   // nur zum Testen: mit ?debug in der Adresse ist der Spielzustand in der Konsole erreichbar
   const DEBUG = new URLSearchParams(location.search).has('debug');
@@ -1976,12 +1976,15 @@
     const mine = c.owner === S.me;
     S.pin = -1; $('#info').hidden = true;
     Sound.play('select');
+    // Nachbarprovinzen anderer Herrscher werden in der 3D-Welt zu Königreichen hinter der Grenze
+    const nbSeen = new Set(), neighbors = [];
+    for (const j of c.n || []) { const o = st.cells[j]; if (!o || o.owner < 0 || o.owner === c.owner || nbSeen.has(o.owner)) continue; nbSeen.add(o.owner); const pl = st.players[o.owner]; if (pl) neighbors.push({ name: pl.name, realm: pl.realm || '', color: pl.color, me: o.owner === S.me, province: o.name }); }
     OpenWorld.launch({
       seed: ((st.geo && st.geo.seed) || 1) * 31 + i * 7919,
       saveId: 'p' + ((st.geo && st.geo.seed) || 0) + '-' + i,
       title: c.name,
       subtitle: `${K.TERRAIN[c.terrain] ? K.TERRAIN[c.terrain].name : ''} · ${owner ? (mine ? 'deine Provinz' : 'Provinz von ' + owner.name) : 'neutrale Provinz'}`,
-      world: OpenWorld.fromProvince({ name: c.name, villageName: c.capital && mine && myCap() ? myCap() : c.name, terrain: c.terrain, river: c.river, coast: c.coast, building: c.building, capital: c.capital, throne: c.throne, hut: c.hut, lair: c.lair, wonder: c.wonder, ore: c.ore, walls: c.walls, pop: c.pop, troops: K.total(c.u) }),
+      world: Object.assign(OpenWorld.fromProvince({ name: c.name, villageName: c.capital && mine && myCap() ? myCap() : c.name, terrain: c.terrain, river: c.river, coast: c.coast, building: c.building, capital: c.capital, throne: c.throne, hut: c.hut, lair: c.lair, wonder: c.wonder, ore: c.ore, walls: c.walls, pop: c.pop, troops: K.total(c.u) }), { neighbors }),
       owner: owner ? { name: owner.name, color: owner.color, realm: owner.realm, me: mine } : null,
       profile: { name: myName(), realm: myRealm(), color: PROFILE.color, cap: myCap() },
     });
@@ -3464,6 +3467,13 @@
   // ---------- Was ist neu? ----------
   // Nach jedem Update erscheint einmal ein Fenster mit den Neuigkeiten (neueste zuerst).
   const CHANGELOG = [
+    { v: '43', title: 'Open World: Fremde Königreiche', items: [
+      '🏰 Hinter den Grenzen Eurer Provinz liegen jetzt zwei Nachbarreiche – auf der Strategiekarte sind es Eure echten Nachbarn. Jedes hat eine eigene Burg im Stil seiner Gegend (Hochland, Wald, Sand), ein Dorf mit Bürgern, Fahnen in seiner Farbe, eine Garnison und einen König oder eine Königin.',
+      '🤝 Im Frieden dürft Ihr hinein: Wachen und Bürger reden mit Euch, und im Thronsaal öffnet der Herrscher seine Waffenkammer.',
+      '⚔️ Wer zuschlägt, wird erst gewarnt – beim zweiten Mal gibt es Krieg. Krieg beginnt auch, wenn Ihr die Unterwerfung fordert oder die Schatzkammer plündert. Im Krieg kommt Verstärkung aus dem Bergfried.',
+      '👑 Fällt der Herrscher, gehört die Burg Euch: Die Fahnen wechseln in Eure Farbe, die Garnison kämpft für Euch, ein Vogt regiert, und alle fünf Minuten kommt Tribut.',
+      '📱 Auf dem Handy zeigt der Aktionsknopf jetzt „Sprechen“ oder „Öffnen“, und der Hinweis über Figuren ist nicht mehr riesig.',
+    ] },
     { v: '42.3', title: 'Open World: stabiler auf schwächeren Handys', items: [
       '🛟 Stürzt die 3D-Grafik beim Spielen ab, startet die Welt danach automatisch im sicheren Grafikmodus, damit es nicht wieder passiert. Die Hilfe erklärt jetzt genau, wie man Chrome wieder freischaltet, wenn er 3D für die Seite gesperrt hat.',
     ] },

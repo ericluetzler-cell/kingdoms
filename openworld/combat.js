@@ -312,7 +312,7 @@
     nearestFoe(me, range, yaw, cone) {
       let best = null, bd = 1e9;
       for (const f of this.fighters) {
-        if (!f.alive || f.team === me.team || f.hidden || f.passive) continue;
+        if (!f.alive || f.team === me.team || f.hidden || f.passive || (me.isPlayer && f.friendly)) continue;
         const dx = f.pos.x - me.pos.x, dz = f.pos.z - me.pos.z, d = Math.hypot(dx, dz) - f.radius;
         if (d > range || Math.abs(f.pos.y - me.pos.y) > 6) continue;
         const ad = Math.abs(angDiff(yaw, Math.atan2(dx, dz)));
@@ -327,8 +327,10 @@
     melee(att, W, mult = 1, heavy = false, yaw = att.yaw) {
       let n = 0;
       const reach = W.reach * (att.reachMul || 1) * (heavy ? 1.1 : 1);
+      const foesNear = att.isPlayer && this.fighters.some(f => f.alive && !f.friendly && f.team !== 'player' && Math.hypot(f.pos.x - att.pos.x, f.pos.z - att.pos.z) < 8);
       for (const f of this.fighters) {
         if (!f.alive || f === att || f.team === att.team || f.passive) continue;
+        if ((att.friendly && f.team === 'player') || (f.friendly && att.team === 'player' && (!att.isPlayer || foesNear))) continue;
         const dx = f.pos.x - att.pos.x, dz = f.pos.z - att.pos.z, d = Math.hypot(dx, dz) - f.radius;
         if (d > reach || f.pos.y > att.pos.y + (att.height || 1.8) + 0.5 || f.pos.y + f.height < att.pos.y - 0.6) continue;
         const ad = Math.abs(angDiff(yaw, Math.atan2(dx, dz)));
@@ -343,6 +345,7 @@
     // Schaden verteilen – gilt für alle Kämpfer
     damage(f, src, amount, o = {}) {
       if (!f.alive) return 0;
+      if (f.friendly && src && src.isPlayer && f.onProvoke && f.onProvoke(src) === false) return 0;
       const pos = new THREE.Vector3(f.pos.x, f.pos.y + f.height * 0.75, f.pos.z);
       if (f.iframe > 0) { this.num(pos, 'Ausgewichen', 'miss'); return 0; }
       let dmg = amount;
@@ -492,6 +495,7 @@
           // Treffer an Kämpfern
           for (const f of this.fighters) {
             if (!f.alive || f.team === p.team || f.passive) continue;
+            if ((p.owner && p.owner.friendly && f.team === 'player') || (f.friendly && p.team === 'player' && p.owner !== this.pf)) continue;
             const dx = p.pos.x - f.pos.x, dz = p.pos.z - f.pos.z, hr = f.radius + (p.kind === 'boulder' ? 0.6 : 0.12);
             if (dx * dx + dz * dz > hr * hr || p.pos.y < f.pos.y - 0.1 || p.pos.y > f.pos.y + f.height + 0.1) continue;
             const head = p.kind !== 'boulder' && p.pos.y > f.pos.y + f.height * 0.8;
@@ -649,7 +653,7 @@
       let boss = null;
       for (const f of this.fighters) {
         if (f.isPlayer || !f.alive || f.hidden) continue;
-        if (f.boss && f.aggro && f.dist < (f.big > 3 ? 70 : 45)) { if (!boss || f.dist < boss.dist) boss = f; continue; }
+        if (f.boss && f.aggro && !f.friendly && f.team !== 'player' && f.dist < (f.big > 3 ? 70 : 45)) { if (!boss || f.dist < boss.dist) boss = f; continue; }
         if (!(f.hp < f.max || f.aggro) || f.dist > 26) continue;
         v.set(f.pos.x, f.pos.y + f.height + 0.35, f.pos.z).project(cam);
         if (v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1) continue;

@@ -67,6 +67,8 @@
       snow: { top: X.SNOW, under: X.DIRT, wall: X.DARK_PLANKS, frame: X.TIMBER, roofs: [X.ROOF_SNOW, X.ROOF_SNOW, X.ROOF_SLATE], stone: X.STONEBRICK },
     }[biome];
 
+    const DIRS0 = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+    const rnd2 = (() => { const r = rng(seed + 780); return () => r(); })();
     // ---------- Vorlage: wo liegt was ----------
     const flip = rnd() < 0.5;
     const P = (x, z) => [flip ? SX - 1 - x : x, z];
@@ -83,6 +85,39 @@
     const riverX = V[0] + (flip ? 1 : -1) * (rv + 18);
     const hasRiver = cfg.river !== false;
     const coast = !!cfg.coast;
+
+    // Fremde Königreiche hinter den Grenzen: Nachbarn auf der Strategiekarte, sonst erfundene Reiche.
+    // Eigener Zufall, damit der Rest der Welt (Namen, Lagen) gleich bleibt.
+    const KN = 29;
+    const kingdoms = gen.kingdoms = [];
+    if (cfg.kingdoms !== false) {
+      const kr = rng(seed + 779), kp = a => a[Math.floor(kr() * a.length)];
+      const KJ = (v, a) => v + Math.round((kr() - 0.5) * 2 * a);
+      const east = flip ? 3 : 1, west = flip ? 1 : 3;
+      const spots = [{ c: P(KJ(40, 3), KJ(172, 4)), dir: east }, { c: P(KJ(290, 3), KJ(206, 4)), dir: west }];
+      const REALMS = ['Valdoria', 'Eschenmark', 'Rabenstein', 'Goldau', 'Nordheim', 'Silberfels', 'Dornland', 'Weißenfels', 'Brannhall', 'Krähenwald', 'Falkenried', 'Morgenrot'];
+      const KINGS = ['Harald', 'Konrad', 'Ulrich', 'Leopold', 'Gottfried', 'Bertold', 'Rupert', 'Ansgar', 'Wolfram', 'Siegmund'];
+      const QUEENS = ['Mathilda', 'Adelheid', 'Brunhild', 'Kunigunde', 'Hedwig', 'Ermengard', 'Ottilie'];
+      const COLORS = ['#2f6fb5', '#2e8b57', '#7b3fa0', '#c9a227', '#1f8a8a', '#a33b6b', '#4a5a9a'];
+      const mine = (cfg.realmColor || '').toLowerCase();
+      const styles = biome === 'desert' ? ['sand', kp(['hoch', 'wald'])] : biome === 'snow' || biome === 'mountain' ? ['hoch', kp(['wald', 'sand'])] : kr() < 0.5 ? ['wald', 'hoch'] : ['hoch', 'sand'];
+      const nb = (cfg.neighbors || []).filter(n => n && (n.realm || n.name)).slice(0, 2);
+      const used = new Set([mine]);
+      spots.forEach((sp, i) => {
+        const n = nb[i] || null;
+        let color = n && n.color ? n.color : COLORS.find(c => !used.has(c) && kr() < 0.6) || COLORS.find(c => !used.has(c));
+        used.add(color);
+        const female = n ? false : kr() < 0.35;
+        const name = n ? (n.me && n.province ? n.province : n.realm || 'Reich von ' + n.name) : kp(REALMS.filter(r => !kingdoms.some(k => k.name === r)));
+        const ruler = n ? n.name : kp(female ? QUEENS : KINGS);
+        const [cx, cz] = sp.c, F = DIRS0[sp.dir];
+        kingdoms.push({
+          id: 'k' + i, i, name, ruler, female, color, style: styles[i], dir: sp.dir, x: cx + 0.5, z: cz + 0.5, cx, cz,
+          title: n ? 'Herrscher von ' + name : (female ? 'Königin von ' : 'König von ') + name, real: !!n, own: !!(n && n.me), seat: n && n.province ? n.province : null,
+          gateP: [cx + F[0] * (KN / 2 + 3), cz + F[1] * (KN / 2 + 3)], approach: [cx + F[0] * (KN / 2 + 20), cz + F[1] * (KN / 2 + 20)],
+        });
+      });
+    }
 
     const n1 = simplex2(seed + 1), n2 = simplex2(seed + 2), n3 = simplex2(seed + 3), n4 = simplex2(seed + 4), n5 = simplex2(seed + 5), n6 = simplex2(seed + 6);
     const Hf = new Float32Array(N);
@@ -118,6 +153,7 @@
     flatten(farmC[0], farmC[1], 24, 40, Hv - 0.4, 0.9);
     flatten(C[0], C[1], 23, 44, Hc);
     flatten(M[0], M[1] + 9, 7, 16, Hv + 2, 0.8);
+    for (const k of kingdoms) { const F = DIRS0[k.dir]; flatten(k.cx + F[0] * 9, k.cz + F[1] * 9, 27, 44, Hv + 2); }
 
     // See, Insel, Becken am Wasserfall
     const lakeD = new Float32Array(N).fill(1e9);
@@ -229,7 +265,9 @@
     addRoad([V, at(0, rv * 0.7), at(0, rv), [M[0], M[1] + 16], [M[0], M[1] + 6]], mainHW, { name: 'Bergstraße' });
     addRoad([V, at(dirE, rv * 0.7), at(dirE, rv), [C[0] + (flip ? 30 : -30), C[1] + 44], [C[0], C[1] + 30], [C[0], C[1] + 20]], mainHW, { name: 'Burgweg' });
     const westEnd = [flip ? SX - 26 : 26, V[1] + 22];
-    addRoad([V, at(dirW, rv * 0.7), at(dirW, rv), [riverX, V[1] + 2], [riverX - (flip ? -1 : 1) * 30, V[1] + 8], westEnd], mainHW, { name: 'Westweg' });
+    const KW = kingdoms[0], KE = kingdoms[1];
+    addRoad([V, at(dirW, rv * 0.7), at(dirW, rv), [riverX, V[1] + 2], [riverX - (flip ? -1 : 1) * 30, V[1] + 8], ...(KW ? [KW.approach, KW.gateP] : [westEnd])], mainHW, { name: KW ? 'Weg nach ' + KW.name : 'Westweg' });
+    if (KE) addRoad([at(dirE, rv * 0.85), [V[0] + (flip ? -1 : 1) * (rv + 30), V[1] + 8], KE.approach, KE.gateP], mainHW, { name: 'Königsweg nach ' + KE.name });
     const southEnd = coast ? [V[0], SZ - 30] : [V[0] - (flip ? -1 : 1) * 12, SZ - 22];
     addRoad([V, at(2, rv * 0.7), at(2, rv), [V[0] + 4, V[1] + rv + 30], southEnd], mainHW, { name: 'Südweg' });
     // Pfade zum See und zu den Feldern
@@ -586,6 +624,42 @@
     // ---------- Versteckte Orte ----------
     await tick(0.56, 'Geheimnisse werden versteckt…');
     const clearing = (cx, cz, r) => { for (let z = cz - r; z <= cz + r; z++) for (let x = cx - r; x <= cx + r; x++) if (Math.hypot(x - cx, z - cz) <= r && x > 1 && z > 1 && x < SX - 2 && z < SZ - 2 && !gen.occ[z * SX + x]) gen.occ[z * SX + x] = 4; };
+    // Fremde Königreiche: Burg im eigenen Baustil, Dorf vor dem Tor, Fahnen in der Farbe des Reichs.
+    // Ihre Truhen und Dinge kommen ans Ende der Listen, damit alte Spielstände (nach Nummer gespeichert) stimmen.
+    const kp0 = gen.ent.props.length, kc0 = gen.ent.chests.length;
+    for (const k of kingdoms) {
+      const F = DIRS0[k.dir], pr = [-F[1], F[0]];
+      const KS = { hoch: { roof: X.ROOF_SLATE, wall: X.PLASTER }, wald: { roof: X.ROOF_BROWN, wall: X.DARK_PLANKS }, sand: { roof: X.ROOF_TERRA, wall: X.SANDSTONE } }[k.style];
+      let rec = null;
+      for (const [ox, oz] of [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2], [3, 3], [-3, -3]]) {
+        const fx = Math.round(k.cx + F[0] * KN / 2 + pr[0] * ox + F[0] * oz), fz = Math.round(k.cz + F[1] * KN / 2 + pr[1] * ox + F[1] * oz);
+        rec = S.castle(gen, fx, fz, k.dir, { name: 'Burg ' + k.name, keepName: 'Thronsaal von ' + k.name, size: KN, style: k.style, color: k.color, kingdom: k.id,
+          treasure: { gold: 90 + Math.floor(rnd2(k) * 60), item: 'potion', kingdom: k.id } });
+        if (rec) break;
+      }
+      if (!rec) { k.failed = true; continue; }
+      k.castle = rec; rec.kingdom = k.id;
+      if (rec.treasury) rec.treasury.kingdom = k.id;
+      k.x = (rec.x0 + rec.x1) / 2 + 0.5; k.z = (rec.z0 + rec.z1) / 2 + 0.5; k.y = rec.floorY;
+      // Häuser beidseits der Straße vor dem Tor
+      k.houses = [];
+      const g0 = rec.gate;
+      for (const [t, side] of [[9, 1], [9, -1], [19, 1], [19, -1], [29, 1]]) {
+        const hx = Math.round(g0.x + F[0] * t + pr[0] * side * 8.5), hz = Math.round(g0.z + F[1] * t + pr[1] * side * 8.5);
+        const face = toward([hx, hz], [Math.round(g0.x + F[0] * t), Math.round(g0.z + F[1] * t)]);
+        const h = S.house(gen, hx, hz, face, { roof: KS.roof, wall: KS.wall, name: 'Haus in ' + k.name, chimney: true }) ||
+          S.house(gen, hx + F[0] * 3, hz + F[1] * 3, face, { roof: KS.roof, wall: KS.wall, name: 'Haus in ' + k.name, chimney: true });
+        if (h) { h.kingdom = k.id; k.houses.push(h); }
+      }
+      k.square = { x: g0.x + F[0] * 14, z: g0.z + F[1] * 14 };
+      gen.ent.props.push({ type: 'flag', x: k.square.x + pr[0] * 3.5, y: null, z: k.square.z + pr[1] * 3.5, big: true, color: k.color, kingdom: k.id });
+      clearing(Math.round(k.cx + F[0] * 10), Math.round(k.cz + F[1] * 10), 34);
+      gen.ent.regions.push({ name: k.name, x: k.x + F[0] * 12, z: k.z + F[1] * 12, r: 40, kind: 'kingdom', kingdom: k.id });
+      pois.push({ id: k.id, name: 'Burg ' + k.name, x: g0.x, y: rec.floorY, z: g0.z, r: 12, landmark: true });
+    }
+    gen.kingdoms = kingdoms.filter(k => !k.failed);
+    const kProps = gen.ent.props.splice(kp0), kChests = gen.ent.chests.splice(kc0);
+
     // Steinkreis
     {
       const SC = P(J(58, 6), J(212, 8));
@@ -690,7 +764,7 @@
     {
       const r2 = rng(seed + 777);
       const camps = gen.ent.camps = [];
-      const far = (x, z, d0 = rv + 40) => Math.hypot(x - V[0], z - V[1]) > d0 && Math.hypot(x - C[0], z - C[1]) > 52 && Math.hypot(x - M[0], z - M[1]) > 26 && Math.hypot(x - LK[0], z - LK[1]) > LR + 10;
+      const far = (x, z, d0 = rv + 40) => Math.hypot(x - V[0], z - V[1]) > d0 && Math.hypot(x - C[0], z - C[1]) > 52 && Math.hypot(x - M[0], z - M[1]) > 26 && Math.hypot(x - LK[0], z - LK[1]) > LR + 10 && gen.kingdoms.every(k => Math.hypot(x - k.x, z - k.z) > 58);
       const used = [];
       const free = (x, z, d) => used.every(u => Math.hypot(u[0] - x, u[1] - z) > d);
       const flat = (x, z, rad, maxD = 2) => {
@@ -964,6 +1038,15 @@
     const nVill = Math.min(14, 4 + Math.floor((cfg.pop || 10) / 2) + (scale === 'capital' ? 6 : scale === 'town' ? 3 : 0));
     const homes = (blds.houses || []).filter(h => h.type === 'house');
     for (let i = 0; i < nVill; i++) { const f = i % 2 === 1; npcs.push({ role: i < 2 ? 'child' : 'villager', name: nm(f), female: f, title: i < 2 ? 'Kind' : pick(f ? ['Bürgerin', 'Magd', 'Wäscherin', 'Bäckerin', 'Weberin', 'Kräuterfrau'] : ['Bürger', 'Knecht', 'Zimmermann', 'Bäcker', 'Weber', 'Fuhrmann']), home: homes[i % Math.max(1, homes.length)] || null, act: 'wander', child: i < 2 }); }
+    // Bürger der fremden Reiche (Wachen und Herrscher sind Kämpfer, siehe kingdoms.js)
+    for (const k of gen.kingdoms) {
+      const n = Math.min(5, 2 + k.houses.length);
+      for (let i = 0; i < n; i++) {
+        const f = i % 2 === 1, home = k.houses[i % Math.max(1, k.houses.length)] || null;
+        npcs.push({ role: i === 0 ? 'merchant' : i === 3 ? 'farmer' : 'villager', name: nm(f), female: f, title: (i === 0 ? (f ? 'Händlerin' : 'Händler') : f ? 'Bürgerin' : 'Bürger') + ' aus ' + k.name,
+          home, kingdom: k.id, anchor: { x: k.square.x, z: k.square.z }, color: k.color, act: 'wander' });
+      }
+    }
     // Tiere im Dorf und in der Wildnis
     for (let i = 0; i < 7; i++) { const p = plaza(i * 0.9); gen.ent.animals.push({ kind: 'chicken', x: p.x + (rnd() - 0.5) * 20, z: p.z + (rnd() - 0.5) * 20, zone: { x: V[0], z: V[1], r: 18 } }); }
     for (let i = 0; i < 3; i++) gen.ent.animals.push({ kind: 'pig', x: farmC[0] + (rnd() - 0.5) * 20, z: farmC[1] - 26 + rnd() * 6, zone: { x: farmC[0], z: farmC[1] - 26, r: 10 } });
@@ -973,7 +1056,7 @@
     // Reviere der Monster (nach den Wäldern, damit Goblins im Wald hausen)
     {
       const r2 = rng(seed + 778), used = gen.ent.campUsed.slice(), lairs = gen.ent.lairs = [];
-      const far = (x, z, d0) => Math.hypot(x - V[0], z - V[1]) > d0 && Math.hypot(x - C[0], z - C[1]) > 52 && Math.hypot(x - M[0], z - M[1]) > 26 && Math.hypot(x - LK[0], z - LK[1]) > LR + 10;
+      const far = (x, z, d0) => Math.hypot(x - V[0], z - V[1]) > d0 && Math.hypot(x - C[0], z - C[1]) > 52 && Math.hypot(x - M[0], z - M[1]) > 26 && Math.hypot(x - LK[0], z - LK[1]) > LR + 10 && gen.kingdoms.every(k => Math.hypot(x - k.x, z - k.z) > 58);
       const free = (x, z, d) => used.every(u => Math.hypot(u[0] - x, u[1] - z) > d);
       const flat = (x, z, rad, maxD) => {
         if (x < rad + 6 || z < rad + 6 || x >= SX - rad - 6 || z >= SZ - rad - 6) return false;
@@ -1012,6 +1095,7 @@
     gen.blds = blds; gen.mine = mine; gen.lake = { x: LK[0], z: LK[1], r: LR };
     gen.roadsList = roads;
     gen.riverD = riverD;
+    gen.ent.props.push(...kProps); gen.ent.chests.push(...kChests);
     await tick(0.92, 'Fertig…');
     return gen;
   }

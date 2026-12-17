@@ -68,9 +68,11 @@
     constructor(sys, type, x, z, group, lvl) {
       const T = TYPES[type];
       const hp = Math.round(T.hp * (1 + 0.35 * (lvl - 1)));
-      super({ team: T.team, hp, max: hp, def: T.def || 0, poise: (T.poise || 12) * (1 + 0.2 * (lvl - 1)), radius: T.radius || 0.38, height: T.height || 1.8,
+      super({ team: (group && group.team) || T.team, hp, max: hp, def: T.def || 0, poise: (T.poise || 12) * (1 + 0.2 * (lvl - 1)), radius: T.radius || 0.38, height: T.height || 1.8,
         name: T.name + (lvl > 1 && !T.boss ? ' ' + '★'.repeat(lvl - 1) : ''), boss: !!T.boss, mass: T.mass || 1, blood: T.blood, deathSound: T.death, big: T.big });
       this.sys = sys; this.type = type; this.T = T; this.group = group; this.lvl = lvl;
+      if (group && group.names && group.names[type]) this.name = group.names[type];
+      const tint = (group && group.color) || T.color || '#8a6a4a';
       this.dmgMul = (T.dmgMul || 1) * (1 + 0.25 * (lvl - 1));
       this.vel = new THREE.Vector3();
       this.pos = new THREE.Vector3(x, 0, z);
@@ -82,10 +84,10 @@
       this.reachMul = T.reach || (T.size || 1);
       // Figur
       if (T.animal) this.fig = OW.Character.createAnimal(T.animal);
-      else this.fig = OW.Character.createHuman(T.role, OW.Noise.rng(Math.floor(R() * 1e9)), T.color || '#8a6a4a', { female: T.role === 'bandit' || T.role === 'archer' ? R() < 0.3 : false });
+      else this.fig = OW.Character.createHuman(T.role, OW.Noise.rng(Math.floor(R() * 1e9)), tint, { female: T.female != null ? T.female : T.role === 'bandit' || T.role === 'archer' ? R() < 0.3 : false, crown: T.crown });
       if (T.size) { this.fig.root.scale.multiplyScalar(T.size); this.fig.height *= T.size; }
       this.shield = T.shield && (!T.shieldP || R() < T.shieldP) ? T.shield : null;
-      if (!T.animal) this.fig.equip(this.wpn, this.wpn === 'bow' ? 'bow' : this.shield, T.color);
+      if (!T.animal) this.fig.equip(this.wpn, this.wpn === 'bow' ? 'bow' : this.shield, tint);
       this.block = this.shield === 'ironshield' ? 0.9 : this.shield ? 0.75 : 0.45;
       this.fig.chargeFull = 99;
       sys.scene.add(this.fig.root);
@@ -97,6 +99,8 @@
       this.onDeath = src => sys.died(this, src);
     }
     get P() { return this.sys.g.player; }
+    // Soldaten eines Reichs, mit dem Frieden herrscht: greifen den Spieler und seine Verbündeten nicht an
+    get friendly() { const k = this.group && this.group.kingdom; return !!(k && k.state === 'peace'); }
     // ---------- Bewegung ----------
     tryMove(mx, mz) {
       const G = this.sys.grid, nx = this.pos.x + mx, nz = this.pos.z + mz;
@@ -149,6 +153,7 @@
       let best = null, bd = 1e9;
       for (const f of C.fighters) {
         if (!f.alive || f.team === this.team || f.passive || f.hidden) continue;
+        if ((this.friendly && f.team === 'player') || (f.friendly && this.team === 'player')) continue;
         const d = Math.hypot(f.pos.x - this.pos.x, f.pos.z - this.pos.z);
         const r = f.isPlayer ? range : range * 0.8;
         if (d > r || Math.abs(f.pos.y - this.pos.y) > 7 + this.height) continue;
@@ -257,12 +262,26 @@
       const T = this.T, gr = this.group, fig = this.fig;
       let speed = 0, yaw = this.yaw;
       if (this.state === 'return') {
-        const h = gr && gr.home ? gr.home : this.home;
-        speed = this.step(h.x + (this.slot ? this.slot[0] : 0), h.z + (this.slot ? this.slot[1] : 0), T.speed[0] * 1.3, dt);
+        const h = this.post || (gr && gr.home ? gr.home : this.home);
+        speed = this.step(h.x + (this.slot && !this.post ? this.slot[0] : 0), h.z + (this.slot && !this.post ? this.slot[1] : 0), T.speed[0] * 1.3, dt);
         yaw = this.moveYaw;
         if (this.hp < this.max) this.hp = Math.min(this.max, this.hp + dt * this.max * 0.05);
-        if (!speed && Math.hypot(this.pos.x - h.x, this.pos.z - h.z) < 4) { this.state = 'idle'; this.hp = this.max; }
+        if (!speed && Math.hypot(this.pos.x - h.x, this.pos.z - h.z) < (this.post ? 1.2 : 4)) { this.state = 'idle'; this.hp = this.max; }
         return { speed, yaw };
+      }
+      // Wachen: fester Posten (stehen, sitzen) oder Rundgang
+      if (this.patrol) {
+        const p = this.patrol[this.pi = (this.pi || 0) % this.patrol.length];
+        if (this.pwait > 0) { this.pwait -= dt; return { speed: 0, yaw: this.yaw }; }
+        speed = this.step(p.x, p.z, T.speed[0] * 0.85, dt, 0.4);
+        if (Math.hypot(p.x - this.pos.x, p.z - this.pos.z) < 1 || !speed) { this.pi++; this.pwait = rr(2, 6); speed = 0; }
+        return { speed, yaw: speed ? this.moveYaw : this.yaw };
+      }
+      if (this.post) {
+        const p = this.post, d = Math.hypot(p.x - this.pos.x, p.z - this.pos.z);
+        if (d > 0.7) { speed = this.step(p.x, p.z, T.speed[0], dt, 0.3); if (fig.action === 'sit') fig.setAction('idle'); return { speed, yaw: speed ? this.moveYaw : this.yaw }; }
+        if (p.sit && fig.action !== 'sit') fig.setAction('sit');
+        return { speed: 0, yaw: p.yaw != null ? p.yaw : this.yaw };
       }
       // Trupp: Anführer läuft die Strecke ab, die anderen in Formation dahinter
       if (gr && (gr.route || gr.march)) {
@@ -397,7 +416,7 @@
         if (ab.includes('horn')) {
           S.g.sound.play('horn', null, this.pos);
           S.g.ui.toast(`📯 ${this.name} ruft Verstärkung!`, 'warn');
-          for (let i = 0; i < 2; i++) S.spawnExtra('bandit', this.pos.x + rr(-6, 6), this.pos.z + rr(-6, 6), this.group, this.lvl, this.target);
+          for (let i = 0; i < 2; i++) S.spawnExtra(T.summon || 'bandit', this.pos.x + rr(-6, 6), this.pos.z + rr(-6, 6), this.group, this.lvl, this.target);
         }
         if (ab.includes('enrage')) { this.enraged = true; S.g.sound.play('roar', null, this.pos); S.C.num(new THREE.Vector3(this.pos.x, this.pos.y + this.height + 0.6, this.pos.z), 'Rasend!', 'crit'); }
         this.cd = 0.8;
@@ -932,15 +951,20 @@
       this.dragonRaidT = s.dragonRaidT || rr(600, 900);
     }
     spawn(gr) {
-      const list = COMPS[gr.comp];
+      const list = typeof gr.list === 'function' ? gr.list() : gr.list || COMPS[gr.comp];
       gr.members = [];
-      list.forEach((type, i) => {
+      list.forEach((it, i) => {
+        const type = it.type || it;
         if (gr.cleared && TYPES[type].boss) return;
         const a = i * 2.4, r = i ? 2.5 + (i % 3) : 0;
-        const e = new Enemy(this, type, gr.x + Math.cos(a) * r, gr.z + Math.sin(a) * r, gr, TYPES[type].boss ? 1 : gr.lvl);
+        const at = it.post || (it.patrol && it.patrol[0]) || { x: gr.x + Math.cos(a) * r, z: gr.z + Math.sin(a) * r };
+        const e = new Enemy(this, type, at.x, at.z, gr, TYPES[type].boss ? 1 : gr.lvl);
+        if (it.post) { e.post = it.post; e.yaw = it.post.yaw || 0; }
+        if (it.patrol) e.patrol = it.patrol;
         if (gr.route || gr.march) e.slot = [((i % 2) ? 1.4 : -1.4) * Math.ceil(i / 2) * 0.8, -1.8 * Math.ceil(i / 2)];
         if (gr.night) { e.rise = 1.2; }
         gr.members.push(e); this.active.push(e); this.C.fighters.push(e);
+        if (gr.onSpawn) gr.onSpawn(e, it);
       });
       if (!gr.home) gr.home = { x: gr.x, z: gr.z };
     }
@@ -948,6 +972,7 @@
       const e = new Enemy(this, type, x, z, gr, lvl);
       if (gr) gr.members.push(e);
       this.active.push(e); this.C.fighters.push(e);
+      if (gr && gr.onSpawn) gr.onSpawn(e, {});
       if (target) e.engage(target, false);
       return e;
     }
@@ -961,7 +986,7 @@
       const P = this.g.player;
       for (const gr of this.groups) {
         if (gr.deadT > 0) { gr.deadT -= 0.5; continue; }
-        if (gr.cleared && !COMPS[gr.comp].some(t => !TYPES[t].boss)) continue;
+        if (gr.cleared && COMPS[gr.comp] && !COMPS[gr.comp].some(t => !TYPES[t].boss)) continue;
         if (gr.night && !this.night) { if (gr.members) { for (const e of gr.members) if (e.alive) { e.alive = false; e.fig.play('die', 0); this.g.spawnBits(e.pos.x, e.pos.y + 1, e.pos.z, '#e8e2d0', 8); } gr.members.forEach(e => e.deadT = 5); gr.members = null; } continue; }
         const c = gr.members && gr.home ? gr.home : gr;
         const d = Math.hypot(P.pos.x - c.x, P.pos.z - c.z);
@@ -973,6 +998,7 @@
       const C = this.C, g = this.g;
       this.kills++;
       if (e.T && e.T.loot) C.loot(e, e.T.loot);
+      if (e.group && e.group.kingdom && g.kingdoms) { g.kingdoms.died(e, src); g.changed(); return; }
       if (e === this.dragon) {
         C.loot(e, { gold: [200, 300], items: [['scale', 1, 5], ['w_greatsword', 1], ['a_plate', 1], ['potion', 1, 3], ['trophy', 1]] });
         this.markBoss('dragon');
@@ -1059,7 +1085,7 @@
     // für die Karte
     markers() {
       const out = [];
-      for (const gr of this.groups) if (!(gr.deadT > 0) && !(gr.cleared && gr.boss) && !gr.raid) { const c = gr.members && gr.home ? gr.home : gr; out.push({ x: c.x, z: c.z, kind: gr.comp, boss: gr.boss && !gr.cleared }); }
+      for (const gr of this.groups) if (!(gr.deadT > 0) && !(gr.cleared && gr.boss) && !gr.raid && !gr.kingdom) { const c = gr.members && gr.home ? gr.home : gr; out.push({ x: c.x, z: c.z, kind: gr.comp, boss: gr.boss && !gr.cleared }); }
       if (this.dragon && this.dragon.alive) out.push({ x: this.dragon.pos.x, z: this.dragon.pos.z, kind: 'dragon', boss: true });
       return out;
     }

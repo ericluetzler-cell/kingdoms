@@ -279,7 +279,8 @@
       // Gegner: rot, wenn sie angreifen
       const E = this.g.enemies;
       if (E) {
-        for (const e of E.active) if (e.alive && Math.abs(e.pos.x - player.pos.x) < 50 && Math.abs(e.pos.z - player.pos.z) < 50) dot(e.pos.x, e.pos.z, e.target ? '#ff3b2e' : '#b8604a', e.boss ? 3.6 : 2.2);
+        for (const e of E.active) if (e.alive && Math.abs(e.pos.x - player.pos.x) < 50 && Math.abs(e.pos.z - player.pos.z) < 50)
+          dot(e.pos.x, e.pos.z, e.team === 'player' ? '#7fe08a' : e.friendly ? '#9cc4ff' : e.target ? '#ff3b2e' : '#b8604a', e.boss ? 3.6 : 2.2);
         if (E.dragon && E.dragon.alive) dot(E.dragon.pos.x, E.dragon.pos.z, '#ff3b2e', 4.5);
       }
       ctx.restore();
@@ -329,6 +330,13 @@
       for (const p of g.gen.ent.pois) if (g.story.found.has(p.id)) ctx.fillText(p.landmark ? '🏰' : '⭐', p.x * k, p.z * k);
       // Lager und Reviere der Gegner (nur, wo man schon war)
       if (g.enemies) { ctx.font = '15px sans-serif'; const IC = { camp: '⛺', camp_boss: '⛺', goblin: '👺', wolf: '🐺', wolf_boss: '🐺', troll: '🪨', trollking: '👑', skeleton: '💀', merc: '⚔️', dragon: '🐉' }; for (const m of g.enemies.markers()) if (seen(m.x, m.z) || m.kind === 'dragon') { ctx.fillText(IC[m.kind] || '⚔️', m.x * k, m.z * k); if (m.boss) { ctx.strokeStyle = '#ff5a3a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(m.x * k, m.z * k, 12, 0, 7); ctx.stroke(); } } }
+      // Königreiche (die Nachbarn kennt man): Wappenkreis in ihrer Farbe, rot umrandet bei Krieg
+      if (g.kingdoms) for (const m of g.kingdoms.markers()) {
+        ctx.fillStyle = m.color; ctx.strokeStyle = m.state === 'war' ? '#ff3b2e' : '#f1ebdd'; ctx.lineWidth = 3;
+        const my = m.z * k - 22;   // über dem Namen
+        ctx.beginPath(); ctx.arc(m.x * k, my, 12, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.font = '14px sans-serif'; ctx.fillStyle = '#fff'; ctx.fillText(m.state === 'conquered' ? '👑' : m.state === 'war' ? '⚔️' : '🏰', m.x * k, my + 1);
+      }
       // Ziele
       for (const t of g.questTargets()) { ctx.fillStyle = '#ffd36a'; ctx.beginPath(); ctx.arc(t.x * k, t.z * k, 8, 0, 7); ctx.fill(); ctx.fillStyle = '#3a2a10'; ctx.font = 'bold 11px sans-serif'; ctx.fillText(t.sym || '!', t.x * k, t.z * k + 1); }
       // Spieler
@@ -337,7 +345,7 @@
       ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(7, 8); ctx.lineTo(0, 4); ctx.lineTo(-7, 8); ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.restore();
-      this.map.querySelector('.ow-map-legend').innerHTML = `<span>➤ Du</span><span><i class="dot"></i> Aufgabe</span><span>⭐ Verborgener Ort</span><span>🏰 Wahrzeichen</span><span>⛺ Lager · 🐉 Boss</span><span>${g.story.found.size}/${g.gen.ent.pois.length} entdeckt</span>`;
+      this.map.querySelector('.ow-map-legend').innerHTML = `<span>➤ Du</span><span><i class="dot"></i> Aufgabe</span><span>⭐ Verborgener Ort</span><span>🏰 Wahrzeichen</span><span>⛺ Lager · 🐉 Boss</span><span>🏰 Königreich · ⚔️ Krieg · 👑 erobert</span><span>${g.story.found.size}/${g.gen.ent.pois.length} entdeckt</span>`;
     }
 
     // ---------- Pausenmenü ----------

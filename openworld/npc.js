@@ -110,6 +110,7 @@
       const d = this.def;
       if (d.work) return d.work;
       if (d.patrol) return d.patrol[0];
+      if (d.anchor) return { x: d.anchor.x + (Math.random() - 0.5) * 10, z: d.anchor.z + (Math.random() - 0.5) * 10 };
       const v = this.sys.gen.village;
       return { x: v.x + (Math.random() - 0.5) * 16, z: v.z + (Math.random() - 0.5) * 16 };
     }
@@ -119,6 +120,19 @@
       const night = hour >= 22 || hour < 6, evening = hour >= 19 && hour < 22;
       const homeIn = d.home && d.home.inside;
       if (d.y) return { x: d.work.x, z: d.work.z, act: d.act === 'stand' ? 'idle' : d.act, key: 'work' };
+      // Bürger eines fremden Reichs: bleiben in ihrem Dorf, verstecken sich bei Krieg und nachts
+      if (d.kingdom) {
+        const war = S.kwar && S.kwar[d.kingdom];
+        if ((war || night) && homeIn) return { x: homeIn.x, z: homeIn.z, act: 'idle', key: 'sleep', hide: true };
+        if (this.wanderGoal && S.time < this.wanderUntil) return this.wanderGoal;
+        const a = d.anchor, opts = [];
+        for (let i = 0; i < 3; i++) opts.push({ x: a.x + Math.cos(this.i * 1.3 + i * 2.1) * (3 + i * 3), z: a.z + Math.sin(this.i * 1.7 + i * 2.1) * (3 + i * 3) });
+        if (d.home && d.home.front) opts.push(d.home.front);
+        const o = opts[Math.floor(Math.random() * opts.length)];
+        this.wanderGoal = { x: o.x + (Math.random() - 0.5) * 2, z: o.z + (Math.random() - 0.5) * 2, act: Math.random() < 0.4 ? 'talk' : 'idle', key: 'wander' + Math.random() };
+        this.wanderUntil = S.time + 10 + Math.random() * 18;
+        return this.wanderGoal;
+      }
       if (d.guard) {
         if (d.patrol) { const p = d.patrol[this.patrolI % d.patrol.length]; return { x: p.x, z: p.z, act: 'idle', key: 'patrol' + this.patrolI, patrol: true, stay: 4 + Math.random() * 6 }; }
         return { x: d.work.x, z: d.work.z, act: 'idle', key: 'post', face: d.face };
@@ -291,7 +305,7 @@
       this.touchDoor = opts.touchDoor || (() => {});
       const r = OW.Noise.rng(gen.seed + 99);
       this.npcs = gen.ent.npcs.map((d, i) => {
-        const fig = OW.Character.createHuman(d.role === 'guard' || d.role === 'captain' ? d.role : d.role, r, opts.realmColor, { female: d.female, crown: d.crown });
+        const fig = OW.Character.createHuman(d.role, r, d.color || opts.realmColor, { female: d.female, crown: d.crown });
         scene.add(fig.root);
         const n = new NPC(d, fig, this, i);
         if (d.role === 'fisher' && gen.blds.dock) { const dk = gen.blds.dock; n.faceYaw = Math.atan2(dk.end.x - dk.start.x, dk.end.z - dk.start.z); }
@@ -326,7 +340,7 @@
       for (const n of this.npcs) { if (n.hidden) continue; const d = Math.hypot(n.pos.x - p.x, n.pos.z - p.z); if (d < bd && Math.abs(n.pos.y - p.y) < 2) { bd = d; best = n; } }
       return best;
     }
-    find(role) { return this.npcs.find(n => n.role === role); }
+    find(role) { return this.npcs.find(n => n.role === role && !n.def.kingdom); }
     dispose() { for (const n of [...this.npcs, ...this.animals]) { this.scene.remove(n.fig.root); n.fig.dispose(); } }
   }
 
