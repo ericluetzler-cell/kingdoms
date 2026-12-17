@@ -6,7 +6,7 @@
   <title>Kingdoms</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Alegreya+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=38">
+  <link rel="stylesheet" href="style.css?v=40">
 </head>
 <body>
 
@@ -1155,6 +1155,9 @@
       <button class="menu-btn" data-go="forge">
         <span class="mb-ico">🛠️</span><span><b>Weltenschmiede</b><small>Gestalte deine eigene Welt: Form, Größe, Gelände, Namen.</small></span>
       </button>
+      <button class="menu-btn" data-go="world">
+        <span class="mb-ico">🌍</span><span><b>Open World</b><small>Erkunde dein Reich in 3D: Dörfer, Burgen, Wälder und Aufgaben.</small></span>
+      </button>
       <button class="menu-btn subtle" data-go="help"><span class="mb-ico">📖</span><span><b>Spielanleitung</b></span></button>
       <button class="menu-btn subtle" data-go="news"><span class="mb-ico">📰</span><span><b>Neuigkeiten</b><small>Was hat sich in den letzten Updates getan?</small></span></button>
     </div>
@@ -1198,6 +1201,9 @@
       </div>
       <div class="pfoot"><button id="forgeSave">💾 Speichern</button><button id="forgePlay" class="primary big">⚔️ Speichern &amp; spielen</button></div>
     </div>
+
+    <!-- Open World (Inhalt kommt aus openworld/loader.js) -->
+    <div class="panel setup" id="panelWorld" hidden></div>
 
     <div class="panel" id="panelMulti" hidden>
       <div class="phead"><button class="back" data-go="main">← Zurück</button><h2>Mit Freunden</h2></div>
@@ -1356,12 +1362,13 @@
 </div>
 
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script src="audio.js?v=38"></script>
-<script src="game.js?v=38"></script>
-<script src="mapview.js?v=38"></script>
-<script src="firebase-config.js?v=38"></script>
-<script src="cloud.js?v=38"></script>
-<script src="social.js?v=38"></script>
-<script src="app.js?v=38"></script>
+<script src="audio.js?v=40"></script>
+<script src="game.js?v=40"></script>
+<script src="mapview.js?v=40"></script>
+<script src="firebase-config.js?v=40"></script>
+<script src="cloud.js?v=40"></script>
+<script src="social.js?v=40"></script>
+<script src="openworld/loader.js?v=40"></script>
+<script src="app.js?v=40"></script>
 </body>
 </html>

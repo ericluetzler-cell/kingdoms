@@ -24,7 +24,7 @@
     return { ...B, icon: b === 'fort' ? '#castle' : '#b-' + b, where: B.coast ? 'an der Küste' : B.on.length >= 5 ? 'überall' : B.on.map(t => K.TERRAIN[t].name).join(', ') + (B.ore ? ' oder ⛏️ Erz' : '') };
   }
   const newSeed = () => (Math.random() * 2 ** 32) >>> 0;
-  const APP_VERSION = '38';
+  const APP_VERSION = '40';
   const NET_V = 5;
   // nur zum Testen: mit ?debug in der Adresse ist der Spielzustand in der Konsole erreichbar
   const DEBUG = new URLSearchParams(location.search).has('debug');
@@ -188,6 +188,9 @@
     $('#panelSolo').hidden = name !== 'solo';
     $('#panelMulti').hidden = name !== 'multi';
     $('#panelForge').hidden = name !== 'forge';
+    const pw = $('#panelWorld');
+    if (pw) pw.hidden = name !== 'world';
+    if (name === 'world' && pw && window.OpenWorld) OpenWorld.panel(pw, { name: myName(), realm: myRealm(), color: PROFILE.color, cap: myCap() });
     if (name === 'solo') soloSetup.refresh();
     if (name === 'forge') forge.open();
   }
@@ -1958,10 +1961,30 @@
       ${L ? `<div class="treasure">💰 Schatz: +${L.gold} Gold, +${L.sci} Wissen – besiege die Monster!</div>` : ''}
       ${c.owner >= 0 ? `<div class="tag">Truppen ${K.total(c.u)} / ${K.capOf(c)} (Platz in der Provinz)</div>` : ''}
       ${quickBuild(i)}
+      ${(!canHover || S.pin === i) && window.OpenWorld ? `<button class="ow-explore" data-owp="${i}" title="Diese Provinz in der Open World betreten">🌍 In 3D erkunden</button>` : ''}
       ${divs}${extra}`;
     box.hidden = false;
     box.classList.toggle('pinned', S.pin === i);
     S.infoCell = i;
+  }
+
+  // Open World: diese Provinz in 3D betreten (die Partie bleibt, wie sie ist, und läuft weiter)
+  function exploreProvince(i) {
+    const st = S.state, c = st && st.cells[i];
+    if (!c || !window.OpenWorld) return;
+    const owner = c.owner >= 0 ? st.players[c.owner] : null;
+    const mine = c.owner === S.me;
+    S.pin = -1; $('#info').hidden = true;
+    Sound.play('select');
+    OpenWorld.launch({
+      seed: ((st.geo && st.geo.seed) || 1) * 31 + i * 7919,
+      saveId: 'p' + ((st.geo && st.geo.seed) || 0) + '-' + i,
+      title: c.name,
+      subtitle: `${K.TERRAIN[c.terrain] ? K.TERRAIN[c.terrain].name : ''} · ${owner ? (mine ? 'deine Provinz' : 'Provinz von ' + owner.name) : 'neutrale Provinz'}`,
+      world: OpenWorld.fromProvince({ name: c.name, villageName: c.capital && mine && myCap() ? myCap() : c.name, terrain: c.terrain, river: c.river, coast: c.coast, building: c.building, capital: c.capital, throne: c.throne, hut: c.hut, lair: c.lair, wonder: c.wonder, ore: c.ore, walls: c.walls, pop: c.pop, troops: K.total(c.u) }),
+      owner: owner ? { name: owner.name, color: owner.color, realm: owner.realm, me: mine } : null,
+      profile: { name: myName(), realm: myRealm(), color: PROFILE.color, cap: myCap() },
+    });
   }
 
   // Bauen direkt aus dem Infofeld: alle Gebäude, die hier gerade gehen
@@ -1982,6 +2005,7 @@
     const b = e.target.closest('button');
     if (!b || b.disabled) return;
     if (b.dataset.unpin !== undefined) { S.pin = -1; $('#info').hidden = true; return; }
+    if (b.dataset.owp) { exploreProvince(+b.dataset.owp); return; }
     if (b.dataset.qb) {
       const i = +b.dataset.qc;
       act(b.dataset.qb === 'walls' ? { type: 'walls', cell: i } : { type: 'build', cell: i, b: b.dataset.qb });
@@ -3440,6 +3464,12 @@
   // ---------- Was ist neu? ----------
   // Nach jedem Update erscheint einmal ein Fenster mit den Neuigkeiten (neueste zuerst).
   const CHANGELOG = [
+    { v: '40', title: 'Open World: dein Reich in 3D', items: [
+      '🌍 Neu im Hauptmenü: „Open World“. Lauf in 3D durch dein Reich – mit Dörfern und ihren Bewohnern, einer Burg, Wäldern, Flüssen, einem See, einer alten Mine und Aufgaben.',
+      '🗺️ Auf der Strategiekarte kannst du jede Provinz mit „🌍 In 3D erkunden“ betreten. Die Partie läuft dabei einfach weiter.',
+      '🎨 Alles im Stil der Karte: runde Bäume, helle Häuser mit roten Dächern, die weiße Burg mit orangen Turmdächern und Fahnen und dunkle Umrisse wie bei den Kartensymbolen.',
+      '🎮 Steuerung: WASD laufen, Maus dreht die Kamera, Shift rennen, Leertaste springen, E sprechen und nehmen, Tab Inventar, M Karte, Esc Menü.',
+    ] },
     { v: '38', title: 'Admin-Abzeichen', items: [
       '🛡️ Der Admin von Kingdoms trägt jetzt ein leuchtendes „Admin“-Abzeichen neben seinem Namen – in der Lobby, in der Spielerliste, bei den Freunden und auf dem Siegerbildschirm.',
     ] },
