@@ -24,7 +24,7 @@
     return { ...B, icon: b === 'fort' ? '#castle' : '#b-' + b, where: B.coast ? 'an der Küste' : B.on.length >= 5 ? 'überall' : B.on.map(t => K.TERRAIN[t].name).join(', ') + (B.ore ? ' oder ⛏️ Erz' : '') };
   }
   const newSeed = () => (Math.random() * 2 ** 32) >>> 0;
-  const APP_VERSION = '42.1';
+  const APP_VERSION = '42.2';
   const NET_V = 5;
   // nur zum Testen: mit ?debug in der Adresse ist der Spielzustand in der Konsole erreichbar
   const DEBUG = new URLSearchParams(location.search).has('debug');
@@ -3464,6 +3464,9 @@
   // ---------- Was ist neu? ----------
   // Nach jedem Update erscheint einmal ein Fenster mit den Neuigkeiten (neueste zuerst).
   const CHANGELOG = [
+    { v: '42.2', title: 'Open World startet wieder auf allen Handys', items: [
+      '📱 Manche Handys kamen gar nicht mehr in die 3D-Welt, obwohl sie 3D können: Die neue Startprüfung hat zu streng gemeldet. Jetzt versucht das Spiel immer zu starten, notfalls mit sparsamer Grafik, und zeigt die Hilfe nur, wenn es wirklich nicht geht.',
+    ] },
     { v: '42.1', title: 'Open World: Handy-Fehler behoben', items: [
       '🕹️ Auf Handy und Tablet hing der Joystick oben in der Ecke fest, und man konnte nicht laufen. Das ist behoben – im Hoch- und im Querformat.',
       '📱 Startet die 3D-Welt auf einem Handy nicht, sagt Kingdoms jetzt genau, woran es liegt, und was hilft – zum Beispiel, wenn der Browser die 3D-Grafik nach einem Absturz abgeschaltet hat oder der Link in einer App wie WhatsApp statt in Chrome geöffnet wurde.',

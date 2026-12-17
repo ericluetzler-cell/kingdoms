@@ -77,7 +77,11 @@
 
       let R;
       try { R = this.renderer = new THREE.WebGLRenderer({ antialias: q.aa, powerPreference: 'high-performance' }); }
-      catch (e) { throw new Error('3D-Grafik (WebGL 2) ist auf diesem Gerät nicht verfügbar. Bitte Browser oder System aktualisieren.'); }
+      catch (e) {
+        // zweiter Versuch mit den sparsamsten Einstellungen, erst dann aufgeben
+        try { R = this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'low-power' }); }
+        catch (e2) { throw new Error(OW.glWhy || '3D-Grafik (WebGL 2) ist auf diesem Gerät nicht verfügbar. Bitte Browser oder System aktualisieren.'); }
+      }
       R.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pixel));
       R.setSize(window.innerWidth, window.innerHeight);
       R.outputColorSpace = THREE.SRGBColorSpace;

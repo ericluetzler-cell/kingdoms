@@ -55,8 +55,10 @@
     loading = (async () => {
       css();
       // Kann das Gerät überhaupt WebGL 2? Wenn nicht: genau sagen, woran es liegt
-      const why = probeGL();
-      if (why) throw new Error(why);
+      // Nur merken, nicht abbrechen: manche Handys melden hier fälschlich „kein 3D“, obwohl es geht.
+      // Erst wenn das Spiel die Grafik wirklich nicht öffnen kann, zeigt es diese Erklärung.
+      window.OW = window.OW || {};
+      window.OW.glWhy = probeGL();
       if (!window.THREE) {
         let err = null;
         for (const u of THREE_URLS) { try { const m = await import(u); window.THREE = m; break; } catch (e) { err = e; } }
