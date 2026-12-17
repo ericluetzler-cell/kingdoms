@@ -9,7 +9,7 @@
     mid: { name: 'mid', shadows: 1024, lights: 6, viewDist: 135, plantDist: 72, particles: true, pixel: 1.25, aa: true },
     high: { name: 'high', shadows: 2048, lights: 8, viewDist: 185, plantDist: 105, particles: true, pixel: 2, aa: true },
   };
-  const PREFS_KEY = 'kingdoms-ow-prefs', BOOT_KEY = 'kingdoms-ow-boot';
+  const PREFS_KEY = 'kingdoms-ow-prefs', BOOT_KEY = 'kingdoms-ow-boot', LOST_KEY = 'kingdoms-ow-gpulost';
   // Ist das Laden beim letzten Mal abgestürzt (Handy ohne Speicher)? Dann startet die Welt im sicheren Grafikmodus.
   const SAFE = { shadows: 0, lights: 3, viewDist: 72, plantDist: 34, particles: false, pixel: 0.75, aa: false, plain: true };
   const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* voll oder gesperrt */ } }, del(k) { try { localStorage.removeItem(k); } catch (e) { /* egal */ } } };
@@ -41,7 +41,9 @@
       this.sound = new OW.SoundFX();
       const saved = JSON.parse(store.get(this.saveKey) || 'null');
       this.saved = saved;
-      this.safe = !!store.get(BOOT_KEY) || /[?&]safe\b/.test(location.search);
+      // sicherer Grafikmodus: Laden zuletzt abgebrochen, oder die Grafik ist in den letzten zwei Wochen abgestürzt
+      const lost = +(store.get(LOST_KEY) || 0);
+      this.safe = !!store.get(BOOT_KEY) || /[?&]safe\b/.test(location.search) || (lost && Date.now() - lost < 14 * 864e5 && this.prefs.quality === 'low');
       store.set(BOOT_KEY, String(Date.now()));
       try {
         await this.build(saved);
@@ -93,7 +95,8 @@
         e.preventDefault();
         if (!this.running) return;
         this.save();
-        this.ui.toast('⚠️ Das Gerät hat die 3D-Grafik zurückgesetzt. Die Welt wird neu geladen…');
+        store.set(LOST_KEY, String(Date.now()));   // nächstes Mal sparsamer starten, damit es nicht wieder passiert
+        this.ui.toast('⚠️ Das Gerät hat die 3D-Grafik zurückgesetzt. Beim nächsten Start läuft die Welt im sicheren Grafikmodus.');
         this.lostCtx = true;
         setTimeout(() => this.quit(true), 1500);
       });
@@ -222,7 +225,7 @@
       if (I.hit('Tab') || I.hit('KeyI')) { if (!ui.dlgState && ui.start.hidden) this.togglePanel('inv'); }
       if (I.hit('KeyM')) { if (!ui.dlgState && ui.start.hidden) this.togglePanel('map'); }
       // 40 Bilder sicher gezeichnet → Absturz-Merker löschen
-      if (!this.bootOk && ++this.frames > 40) { this.bootOk = true; store.del(BOOT_KEY); if (this.safe) setTimeout(() => ui.toast('🛟 Sicherer Grafikmodus: weniger Details, weil das Laden zuletzt abgebrochen ist. Im Menü kannst du die Grafik wieder erhöhen.'), 1500); }
+      if (!this.bootOk && ++this.frames > 40) { this.bootOk = true; store.del(BOOT_KEY); if (this.safe) setTimeout(() => ui.toast('🛟 Sicherer Grafikmodus: weniger Details, weil die Grafik auf diesem Gerät zuletzt abgestürzt ist. Im Menü kannst du sie wieder erhöhen.'), 1500); }
       if (this.touch) this.touch.update({ play: !this.paused, dialog: !!ui.dlgState, combat: !!this.combat, weapon: this.combat ? this.combat.weaponKind() : 'melee', target: !!this.target, army: !!(this.war && this.war.army.length) });
       if (this.paused) { I.endFrame(); this.render(); return; }
       // Trefferpause: ein kurzer Ruck bei harten Treffern

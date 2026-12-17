@@ -24,7 +24,7 @@
     return { ...B, icon: b === 'fort' ? '#castle' : '#b-' + b, where: B.coast ? 'an der Küste' : B.on.length >= 5 ? 'überall' : B.on.map(t => K.TERRAIN[t].name).join(', ') + (B.ore ? ' oder ⛏️ Erz' : '') };
   }
   const newSeed = () => (Math.random() * 2 ** 32) >>> 0;
-  const APP_VERSION = '42.2';
+  const APP_VERSION = '42.3';
   const NET_V = 5;
   // nur zum Testen: mit ?debug in der Adresse ist der Spielzustand in der Konsole erreichbar
   const DEBUG = new URLSearchParams(location.search).has('debug');
@@ -3464,6 +3464,9 @@
   // ---------- Was ist neu? ----------
   // Nach jedem Update erscheint einmal ein Fenster mit den Neuigkeiten (neueste zuerst).
   const CHANGELOG = [
+    { v: '42.3', title: 'Open World: stabiler auf schwächeren Handys', items: [
+      '🛟 Stürzt die 3D-Grafik beim Spielen ab, startet die Welt danach automatisch im sicheren Grafikmodus, damit es nicht wieder passiert. Die Hilfe erklärt jetzt genau, wie man Chrome wieder freischaltet, wenn er 3D für die Seite gesperrt hat.',
+    ] },
     { v: '42.2', title: 'Open World startet wieder auf allen Handys', items: [
       '📱 Manche Handys kamen gar nicht mehr in die 3D-Welt, obwohl sie 3D können: Die neue Startprüfung hat zu streng gemeldet. Jetzt versucht das Spiel immer zu starten, notfalls mit sparsamer Grafik, und zeigt die Hilfe nur, wenn es wirklich nicht geht.',
     ] },

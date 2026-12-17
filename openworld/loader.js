@@ -44,7 +44,8 @@
     const android = /Android/i.test(ua), ios = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     const inApp = /; wv\)|FBAN|FBAV|Instagram|WhatsApp|Line\/|TikTok|GSA\//i.test(ua);
     let text;
-    if (!g1.ok && !ios) text = 'Der Browser hat die 3D-Grafik gerade abgeschaltet – meist nach einem Grafikabsturz. So klappt es wieder: den Browser ganz schließen (in der App-Übersicht wegwischen) und neu öffnen. Hilft das nicht: Energiesparmodus aus, und in Chrome unter chrome://flags „Override software rendering list“ aktivieren.';
+    if (!g1.ok && !ios) try { localStorage.setItem('kingdoms-ow-gpulost', String(Date.now())); } catch (e) { /* egal */ }
+    if (!g1.ok && !ios) text = 'Der Browser hat die 3D-Grafik für diese Seite gesperrt, weil sie vorhin abgestürzt ist. So klappt es wieder: Chrome ganz beenden – in den Handy-Einstellungen unter Apps → Chrome → „Beenden erzwingen“ (Wegwischen reicht oft nicht) – oder das Handy neu starten. Danach startet die Welt im sicheren Grafikmodus, damit es nicht wieder passiert.';
     else if (ios) text = 'Dein Browser kann keine 3D-Grafik (WebGL 2). Bitte iOS aktualisieren – ab iOS 15 klappt es.';
     else text = 'Dein Browser kann nur alte 3D-Grafik (WebGL 1), die Open World braucht WebGL 2. Bitte Chrome aktualisieren oder einen anderen Browser probieren.';
     if (inApp) text = 'Du hast Kingdoms in einer App geöffnet (z. B. WhatsApp). Öffne den Link bitte direkt in Chrome (⋮ → „Im Browser öffnen“). ' + text;
